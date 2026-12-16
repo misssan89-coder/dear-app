@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.14';
+const VERSION = '0.4.15';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -150,6 +150,7 @@ async function load() {
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
+  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null);
   S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
@@ -192,6 +193,7 @@ async function route() {
     case 'write': return renderWriter(arg);
     case 'settings': return renderSettings();
     case 'mood': return renderMoods();
+    case 'dates': return renderDates();
     case 'review': return renderReview(+arg || new Date().getFullYear());
     case 'plan': return renderPlan(+arg || new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0));
     case 'letter': return renderLetter(arg);
@@ -259,6 +261,8 @@ function renderWelcome(step) {
       <div class="chips" id="extras">
         ${['me', 'us', 'our roots', 'future me'].map(n => `<button class="chip" aria-pressed="${n === 'me' ? 'true' : 'false'}" data-n="${n}"><span class="wm" style="font-size:11px">dear;</span> <span class="serif">${n}</span></button>`).join('')}
       </div>
+      <p class="lbl">Gentle nudges</p>
+      <label class="note row" style="gap:12px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="obnudge" checked style="flex:none;width:22px;height:22px;margin-top:2px"><span>Now and then, dear; can show a gentle nudge on Home: a birthday or anniversary coming up, or a question if you haven’t written for a few days. They only appear inside the app. You can turn them off any time in Settings.</span></label>
       <div style="margin-top:32px"><button class="btn block" id="done">Take me home</button></div>
       <div style="text-align:center;margin-top:8px"><button class="link" id="skip">Skip for now</button></div>
     </main>`;
@@ -283,6 +287,7 @@ function renderWelcome(step) {
         }
         for (const x of extras.filter(x => x !== 'me')) await addBook(x);
       }
+      await DB.setMeta('nudgesOn', $app.querySelector('#obnudge').checked);
       await DB.setMeta('onboarded', true); S.onboarded = true;
       if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (_) {} }
       await load(); go('#/home');
@@ -328,6 +333,7 @@ function renderHome() {
     <h1 style="margin:2px 0 18px">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1>
     ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
+    ${nudgesHtml()}
     ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
     <div class="quick">
@@ -383,6 +389,7 @@ function renderHome() {
     for (const f of files) await DB.put('media', { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() });
     await load(); go('#/write/' + e.id);
   };
+  bindNudges($app);
   $app.querySelector('#qprompt').onclick = () => {
     const q = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
     go('#/write/new?prompt=' + encodeURIComponent(q));
@@ -405,6 +412,7 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
     <div class="row" style="margin-top:10px;gap:8px;align-items:stretch"><button class="card" data-go="#/mood" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center"><span>Moods &amp; goals</span><span class="muted small">Only you see these</span></button><button class="card" data-go="#/private" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🔒 Private</span><span class="muted small">Opens with a password</span></button></div>
+    <button class="card" data-go="#/dates" style="width:100%;text-align:left;min-height:52px;display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span><span>📅 Dates to remember</span><span class="muted small" style="display:block">Birthdays, anniversaries and firsts</span></span><span aria-hidden="true">→</span></button>
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
@@ -1466,7 +1474,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
@@ -1574,7 +1582,7 @@ async function renderSettings() {
   $app.innerHTML = `<main class="screen">
     ${header('Settings & privacy', { back: 'Back' })}
     <p class="lbl">You</p>
-    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label></div>
+    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
@@ -1596,6 +1604,11 @@ async function renderSettings() {
       <label class="list-row"><span>Children features<br><span class="small muted">Kids mode, sealed letters and handover</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
     </div>
+    <p class="lbl">Nudges</p>
+    <div class="card">
+      <label class="list-row"><span>Gentle nudges to reflect<br><span class="small muted">On Home: birthdays and anniversaries coming up, Christmas and summer, and a quiet prompt if you haven’t written for a few days. They only show inside the app.</span></span><input type="checkbox" id="nudgeOn" ${S.nudgesOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <button class="list-row" data-go="#/dates" style="width:100%;border:0;background:none;text-align:left"><span>Dates to remember</span><span>→</span></button>
+    </div>
     <p class="lbl">Bring in your journals</p>
     <button class="btn ghost block" id="dayone">Import from Day One</button>
     <input type="file" id="dofile" accept=".zip,application/zip" class="sr">
@@ -1612,6 +1625,8 @@ async function renderSettings() {
   const q = (s) => $app.querySelector(s);
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
+  q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
+  q('#nudgeOn').onchange = async (e) => { S.nudgesOn = e.target.checked; await DB.setMeta('nudgesOn', S.nudgesOn); toast(S.nudgesOn ? 'Nudges on' : 'Nudges off'); };
   q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
   q('#dayone').onclick = () => q('#dofile').click();
   q('#dofile').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await importDayOne(f); };
