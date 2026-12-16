@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.3';
+const VERSION = '0.4.4';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -202,8 +202,10 @@ async function route() {
 
 function tabs(active) {
   const t = [['home', 'Home'], ['journal', 'Journal'], ['books', 'Books'], ['people', 'People']];
-  return `<nav class="tabs" aria-label="Main">${t.map(([k, l]) =>
-    `<button data-go="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${icon(k)}<span>${l}</span></button>`).join('')}</nav>
+  // Kids mode gets a tab of its own whenever children features are on and there is a child.
+  if (S.childrenOn && !S.teen && children().length) t.push(['kids', 'Kids', 'mic']);
+  return `<nav class="tabs" aria-label="Main">${t.map(([k, l, ic]) =>
+    `<button data-go="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${icon(ic || k)}<span>${l}</span></button>`).join('')}</nav>
     <button class="fab" data-go="#/write/new" aria-label="Write a new memory">${icon('plus', 26)}</button>`;
 }
 function header(title, opts = {}) {
@@ -665,6 +667,10 @@ async function renderLetter(arg) {
 
 // ---------- children & Kids mode ----------
 const children = () => S.people.filter(p => p.isChild);
+function speakerIcon(playing) {
+  return playing ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`
+    : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>`;
+}
 function kidsCard() {
   if (!S.childrenOn || S.teen || !children().length) return '';
   const kids = children();
@@ -689,12 +695,26 @@ async function renderKids(arg) {
   };
   if (!arg) {
     const kids = children();
+    const ids = new Set(S.entries.map(e => e.id));
+    const voices = (await DB.all('media')).filter(m => m.kind === 'voice' && ids.has(m.entryId)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    const theirs = (id) => voices.filter(m => m.speakerId === id);
     $app.innerHTML = `<main class="screen full" style="text-align:center">
       <div class="top"><span>${wordmark()}</span>${exit}</div>
       <div style="margin-top:28px">${beaver('voice', 80)}</div><h1 style="margin:8px 0 24px">${H('Whose turn is it?')}</h1>
-      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => `<button class="card" style="min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px" data-go="#/kids/${p.id}"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span></button>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => { const n = theirs(p.id).length; return `<div class="kidtile"><button class="card" style="width:100%;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px" data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span><span class="small muted">${n ? n + ' recording' + (n === 1 ? '' : 's') : 'No recordings yet'}</span></button>
+        <button class="kspeak" data-speak="${p.id}" aria-label="Listen to ${esc(p.name)}" ${n ? '' : 'disabled'}>${speakerIcon(false)}</button></div>`; }).join('')}</div>
     </main>`;
-    bindExit(); return;
+    bindExit();
+    const refresh = () => $app.querySelectorAll('[data-speak]').forEach(b => { const on = VP.id && theirs(b.dataset.speak).some(m => m.id === VP.id) && VP.audio && !VP.audio.paused; b.innerHTML = speakerIcon(on); b.classList.toggle('on', !!on); });
+    VP.onchange = (t) => { if (!t) refresh(); };
+    $app.querySelector('main').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-speak]'); if (!b) return;
+      e.stopPropagation();
+      const list = theirs(b.dataset.speak); if (!list.length) return;
+      if (VP.id && list.some(m => m.id === VP.id) && VP.audio && !VP.audio.paused) { VP.audio.pause(); VP.queue = []; refresh(); return; }
+      VP.id = null; vpPlay(list[0], list.slice(1));
+    });
+    return;
   }
   const p = personById(arg); if (!p) return go('#/kids');
   const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).map(e => e.title));

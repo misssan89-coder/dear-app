@@ -286,3 +286,8 @@ body[data-kids] .screen.full{padding-bottom:calc(var(--safe-bottom) + 100px)}
 .kidtabs .av{width:34px;height:34px;font-size:17px;border:2px solid transparent}
 .kidtabs button[aria-current=page]{color:var(--ink);font-weight:500}
 .kidtabs button[aria-current=page] .av{border-color:var(--ink)}
+.kidtile{position:relative}
+.kspeak{position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:22px;border:0;background:var(--ink);color:var(--rice);display:flex;align-items:center;justify-content:center}
+.kspeak:disabled{background:var(--note);color:var(--hint)}
+.kspeak.on{background:#8A3B2E}
+.tabs button{min-width:56px}
