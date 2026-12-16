@@ -1,5 +1,5 @@
 // Keeps dear; working offline. Your memories are not stored here; they live in IndexedDB.
-const CACHE = 'dear-shell-v8';
+const CACHE = 'dear-shell-v9';
 const SHELL = [
   './', 'index.html', 'styles.css', 'db.js', 'zip.js', 'gather.js', 'tree.js', 'photos.js', 'voice.js', 'app.js', 'manifest.webmanifest',
   'fonts/Inter-Light.woff2', 'fonts/Inter-Regular.woff2', 'fonts/Inter-Medium.woff2', 'fonts/InstrumentSerif-Italic.ttf',
@@ -16,7 +16,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then(res => {
+    // no-cache: always ask the server whether a file changed, so an update shows up the next time dear; opens.
+    fetch(e.request, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html')))

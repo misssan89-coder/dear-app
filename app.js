@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -334,21 +334,40 @@ function renderHome() {
     ${kidsCard()}
     ${openLettersCard()}
     ${onThisDay.length ? `<p class="lbl">On this day</p>${onThisDay.map(entryCard).join('')}` : ''}
-    <p class="lbl">Lately</p>
-    <div id="lately">${lately.length ? lately.map(e => `<div class="lrow">${entryCard(e)}<button class="lhide" data-hide="${e.id}" aria-label="Hide from Lately">×</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
+    <p class="lbl">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0">· swipe left to hide</span>' : ''}</p>
+    <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="sr" data-hide="${e.id}">Hide from Lately</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
     ${exportOld ? `<p class="small muted" style="margin-top:16px">Last copy exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. <button class="link small" data-go="#/settings" style="font-size:13px;min-height:32px">Export</button></p>` : ''}
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>${tabs('home')}`;
   hydrateThumbs();
   // Hiding only tidies the Lately list. The memory stays in Journal, books and everywhere else.
-  $app.querySelector('#lately').onclick = async (ev) => {
-    const b = ev.target.closest('[data-hide]'); if (!b) return;
-    ev.stopPropagation();
-    S.hiddenLately = [...new Set([...(S.hiddenLately || []), b.dataset.hide])];
+  const hideOne = async (id) => {
+    S.hiddenLately = [...new Set([...(S.hiddenLately || []), id])];
     await DB.setMeta('hiddenLately', S.hiddenLately); renderHome();
     toast('Hidden from Lately. It’s still in your Journal.');
   };
+  const lat = $app.querySelector('#lately');
+  lat.onclick = (ev) => { const b = ev.target.closest('[data-hide]'); if (b) { ev.stopPropagation(); hideOne(b.dataset.hide); } };
+  // Swipe a card left to hide it. Up and down still scroll the page.
+  let sw = null, justSwiped = 0;
+  lat.addEventListener('pointerdown', (e) => { const row = e.target.closest('[data-row]'); if (!row) return; sw = { row, card: row.querySelector('.entry'), x: e.clientX, y: e.clientY, dx: 0, on: false }; });
+  lat.addEventListener('pointermove', (e) => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) > 12) { sw.on = true; sw.row.classList.add('swiping'); try { sw.row.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
+    sw.dx = Math.min(0, dx); sw.card.style.transform = `translateX(${sw.dx}px)`;
+    sw.row.classList.toggle('armed', sw.dx < -sw.row.offsetWidth * 0.3);
+  });
+  const end = () => {
+    if (!sw) return; const s0 = sw; sw = null;
+    if (!s0.on) return;
+    justSwiped = Date.now(); s0.row.classList.remove('swiping');
+    if (s0.dx < -s0.row.offsetWidth * 0.3) { s0.card.style.transition = 'transform .2s ease'; s0.card.style.transform = 'translateX(-110%)'; setTimeout(() => hideOne(s0.row.dataset.row), 180); }
+    else { s0.card.style.transition = 'transform .2s ease'; s0.card.style.transform = ''; s0.row.classList.remove('armed'); setTimeout(() => { s0.card.style.transition = ''; }, 220); }
+  };
+  lat.addEventListener('pointerup', end); lat.addEventListener('pointercancel', end);
+  lat.addEventListener('click', (e) => { if (Date.now() - justSwiped < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
   const uh = $app.querySelector('#unhide');
   uh && (uh.onclick = async () => { S.hiddenLately = []; await DB.setMeta('hiddenLately', []); renderHome(); });
   $app.querySelector('#qphoto').onchange = async (ev) => {
@@ -648,7 +667,9 @@ async function renderLetter(arg) {
 const children = () => S.people.filter(p => p.isChild);
 function kidsCard() {
   if (!S.childrenOn || S.teen || !children().length) return '';
-  return `<button class="card" style="width:100%;text-align:left;margin-top:12px;display:flex;justify-content:space-between;align-items:center;min-height:56px" data-go="#/kids"><span><span style="display:block">Kids mode</span><span class="small muted">Hand the phone over. They answer questions by voice, drawing or typing.</span></span><span aria-hidden="true">→</span></button>`;
+  const kids = children();
+  return `<div class="kidcard"><button class="kidtop" data-go="#/kids"><span class="kidmic" aria-hidden="true">${icon('mic', 26)}</span><span style="flex:1"><span class="serif" style="font-size:24px;display:block;line-height:1.1">Kids mode</span><span class="small">Hand the phone over. They answer a question out loud, then play it back.</span></span></button>
+    <div class="kidnames" role="group" aria-label="Whose turn is it?">${kids.map(p => `<button data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif">${esc(p.name)}</span></button>`).join('')}</div></div>`;
 }
 const KID_QS = ['What’s your favourite thing to do right now?', 'Who is your best friend, and why?', 'What do you want to be when you grow up?', 'What’s the funniest thing that happened this week?', 'What’s your favourite food?', 'If you had a superpower, what would it be?', 'What makes you feel happy?', 'What’s something you’re really good at?', 'Where would you love to go?', 'What’s your favourite story or film?', 'What do you love about your family?', 'What was the best part of today?', 'What scares you a little bit?', 'What would you like to learn?', 'Draw your house and who lives there.', 'Draw your favourite animal.'];
 async function renderKids(arg) {
@@ -681,21 +702,34 @@ async function renderKids(arg) {
   const qn = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
   const draw = qn.startsWith('Draw');
   $app.innerHTML = `<main class="screen full" style="text-align:center">
-    <div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Not me</span></button>${exit}</div>
+    <div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Someone else</span></button>${exit}</div>
     <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
     <h1 style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
     <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
     <button class="link" id="skipq" style="margin-top:10px">Another question</button>
-  </main>`;
+    <div id="krecs" style="text-align:left"></div>
+  </main>
+  ${children().length > 1 ? `<nav class="kidtabs" aria-label="Whose turn is it?">${children().map(c => `<button data-go="#/kids/${c.id}" ${c.id === p.id ? 'aria-current="page"' : ''}><span class="av serif" style="background:${c.color || '#B5BDAC'}">${esc(c.name[0])}</span><span>${esc(c.name)}</span></button>`).join('')}</nav>` : ''}`;
   bindExit();
+  // Their own recordings, newest first, to play back (as in Version B).
+  const drawRecs = async () => {
+    const ids = new Set(S.entries.map(e => e.id));
+    const recs = (await DB.all('media')).filter(m => m.kind === 'voice' && m.speakerId === p.id && ids.has(m.entryId)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 6);
+    const box = $app.querySelector('#krecs'); if (!box) return;
+    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${fmtShort(e.date)}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
+    const byId = new Map(recs.map(m => [m.id, m]));
+    VP.onchange = () => box.querySelectorAll('.vrow').forEach(r => { const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused; r.querySelector('.vplay').innerHTML = playIcon(playing); r.querySelector('.vbar i').style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0'; });
+    box.onclick = (e) => { const b = e.target.closest('[data-kplay]'); if (b) vpPlay(byId.get(b.dataset.kplay)); };
+  };
+  drawRecs();
   const area = $app.querySelector('#area');
   const saveKid = async (body, blob, kind) => {
     const book = S.books.find(b => b.personId === p.id);
     const e = { ...newEntry(), kind: 'kids', author: p.id, title: qn, body: body || '', bookIds: book ? [book.id] : [], peopleIds: [p.id] };
     await saveEntry(e);
     if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, speakerId: kind === 'voice' ? p.id : undefined, createdAt: new Date().toISOString() });
-    await load();
+    await load(); drawRecs();
     area.innerHTML = `<div class="card" style="padding:28px"><span class="serif" style="font-size:28px">Thank you, ${esc(p.name)}!</span><p class="muted">It’s saved in your book.</p><button class="btn" id="again">Next question</button></div>`;
     area.querySelector('#again').onclick = () => renderKids(p.id);
   };
@@ -1369,5 +1403,7 @@ async function renderSettings() {
     return;
   }
   route();
+  const seen = await DB.getMeta('seenVersion', null);
+  if (seen !== VERSION) { await DB.setMeta('seenVersion', VERSION); if (seen && S.onboarded) setTimeout(() => toast(`dear; is up to date (version ${VERSION})`), 600); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

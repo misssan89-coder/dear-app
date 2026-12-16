@@ -262,3 +262,27 @@ body:has(.actionbar) .toast{bottom:calc(var(--safe-bottom) + 140px)}
 .ptoc{page-break-after:always;padding:20px 0}
 .ptoc h2{font-weight:300;margin-bottom:14px}
 .pnum{font-family:'Instrument Serif',Georgia,serif;font-style:italic;display:block;font-size:18px;color:var(--muted)}
+/* Lately: swipe to hide */
+.lrow{touch-action:pan-y;border-radius:14px;overflow:hidden;background:var(--note)}
+.lrow .entry{position:relative;z-index:1;padding-right:14px}
+.lrow.swiping .entry{transition:none}
+.lunder{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:20px;font-size:14px;color:var(--muted);background:var(--note);border-radius:14px}
+.lrow.armed .lunder{background:var(--ink);color:var(--rice)}
+.lhide{display:none}
+/* Kids mode card on Home, with a name tab for each child */
+.kidcard{margin-top:12px;border-radius:18px;background:var(--ink);color:var(--rice);overflow:hidden}
+.kidtop{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;background:none;color:inherit;padding:16px}
+.kidtop .small{opacity:.8}
+.kidmic{flex:none;width:52px;height:52px;border-radius:26px;background:var(--rice);color:var(--ink);display:flex;align-items:center;justify-content:center}
+.kidnames{display:flex;gap:6px;overflow-x:auto;padding:0 12px 12px;scrollbar-width:none}
+.kidnames::-webkit-scrollbar{display:none}
+.kidnames button{flex:none;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 16px 0 6px;border-radius:24px;border:0;background:rgba(248,246,241,.12);color:var(--rice)}
+.kidnames .av{width:36px;height:36px;font-size:18px;color:var(--ink)}
+.kidnames .serif{font-size:19px}
+/* Kids mode: switch child from tabs at the bottom */
+body[data-kids] .screen.full{padding-bottom:calc(var(--safe-bottom) + 100px)}
+.kidtabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:6px;overflow-x:auto;padding:8px 12px calc(var(--safe-bottom) + 8px);background:rgba(248,246,241,.96);border-top:1px solid var(--linen);z-index:10}
+.kidtabs button{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px;min-height:56px;border:0;background:none;font-size:12px;color:var(--muted);border-radius:12px;padding:4px 8px}
+.kidtabs .av{width:34px;height:34px;font-size:17px;border:2px solid transparent}
+.kidtabs button[aria-current=page]{color:var(--ink);font-weight:500}
+.kidtabs button[aria-current=page] .av{border-color:var(--ink)}
