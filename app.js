@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.15';
+const VERSION = '0.4.16';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -329,8 +329,8 @@ function renderHome() {
   const exportOld = S.entries.length > 0 && (!S.lastExport || (Date.now() - new Date(S.lastExport)) > 14 * 86400000);
   $app.innerHTML = `<main class="screen">
     ${header('')}
-    <p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
-    <h1 style="margin:2px 0 18px">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1>
+    <div class="row homehi" style="align-items:flex-end;gap:10px;margin-bottom:18px"><span style="flex:1;min-width:0"><p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
+    <h1 style="margin:2px 0 0">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1></span>${beaver(new Date().getHours() >= 19 ? 'rest' : bdays.length ? 'gift' : 'wave', 64)}</div>
     ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
     ${nudgesHtml()}
@@ -842,7 +842,7 @@ async function renderKids(arg) {
   let qn = draw ? kq.draw : kq.q; // what the child sees, and the memory's title
   $app.innerHTML = `<main class="screen full" style="text-align:center">
     <div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Someone else</span></button>${exit}</div>
-    <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
+    <div class="row kidhi" style="justify-content:center;gap:8px;margin:6px 0 0">${beaver('wave', 48)}<p class="serif" style="font-size:22px;margin:0">Hi ${esc(p.name)}!</p></div>
     <h1 id="kq" style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
     <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button><button class="btn ghost" id="mPhoto">${icon('photo', 20)} Photo it</button></div>
@@ -1183,7 +1183,7 @@ function renderBooks() {
   const handed = S.books.filter(b => b.handedOver);
   $app.innerHTML = `<main class="screen">
     ${header('Your books')}
-    <p class="muted">One memory can sit in several books. Change it once and it changes everywhere.</p>
+    <div class="row bookshi" style="gap:10px;align-items:center"><p class="muted" style="flex:1">One memory can sit in several books. Change it once and it changes everywhere.</p>${beaver('read', 56)}</div>
     <div class="shelf" style="margin-top:16px">
       ${S.books.map(b => { const dark = b.color === '#30312D'; return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${dark ? '#F8F6F1' : '#30312D'}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}${b.handedOverAt ? ' · handed over' : ''}</span></button>`; }).join('')}
       <button class="cover add" id="addbook">+ New book</button>
