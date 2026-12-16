@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.3.2';
+const VERSION = '0.4.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -67,6 +67,7 @@ function icon(name, size = 22) {
 }
 
 function toast(msg) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div');
   t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
   document.body.appendChild(t);
@@ -172,6 +173,7 @@ window.addEventListener('hashchange', route);
 
 async function route() {
   if (writer && !location.hash.startsWith('#/write')) await closeWriter();
+  document.querySelectorAll('.sheet-bg,.viewer').forEach(x => x.remove()); // a new screen closes any open sheet
   const h = location.hash || '#/home';
   const [, name, arg] = h.split('/');
   if (!S.onboarded && name !== 'welcome') return go('#/welcome');
@@ -351,7 +353,9 @@ function renderHome() {
 // ---------- journal (entries / calendar) ----------
 let calState = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: today(), view: 'entries', q: '' };
 function renderJournal(arg) {
-  if (arg) calState.view = arg;
+  if (arg === 'select') { calState.view = 'entries'; calState.pick = new Set(); }
+  else { if (arg) calState.view = arg; calState.pick = null; }
+  if (calState.view !== 'photos') albumPick = null;
   const v = calState.view;
   $app.innerHTML = `<main class="screen">
     ${header('Journal')}
@@ -359,15 +363,22 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'entries'}" data-go="#/journal/entries">Entries</button>
       <button aria-pressed="${v === 'calendar'}" data-go="#/journal/calendar">Calendar</button>
       <button aria-pressed="${v === 'photos'}" data-go="#/journal/photos">Photos</button>
+      <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
     <button class="card" data-go="#/mood" style="width:100%;text-align:left;margin-top:10px;display:flex;justify-content:space-between;align-items:center;min-height:52px"><span>Moods &amp; goals</span><span class="muted small">Private</span></button>
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
-  if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else drawEntries();
+  if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
 }
 function drawEntries() {
   const body = $app.querySelector('#jbody');
-  body.innerHTML = `<label class="sr" for="q">Search your memories</label><input id="q" class="search" type="search" placeholder="Search memories, names or dates" value="${esc(calState.q)}"><div id="list"></div>`;
+  const pick = calState.pick;
+  body.innerHTML = `<label class="sr" for="q">Search your memories</label><input id="q" class="search" type="search" placeholder="Search memories, names or dates" value="${esc(calState.q)}">
+    ${S.entries.length ? `<div class="row" style="margin:-4px 0 0"><span class="small muted" id="pickn">${pick ? '' : 'Put memories you’ve written into a book'}</span><span class="row" style="flex:none;gap:4px">${pick ? '<button class="link small" id="pkall" style="font-size:14px">All shown</button><button class="link small" id="pkx" style="font-size:14px">Cancel</button>' : '<button class="link small" id="pk" style="font-size:14px">Select</button>'}</span></div>` : ''}
+    <div id="list"></div>
+    ${pick ? '<div class="actionbar"><button class="btn block" id="pkgo" disabled>Tick memories, then put them in a book</button></div>' : ''}`;
+  let shown = [];
+  const count = () => { if (!pick) return; body.querySelector('#pickn').textContent = `${pick.size} chosen`; const b = body.querySelector('#pkgo'); b.disabled = !pick.size; b.textContent = pick.size ? `Put ${pick.size} in a book` : 'Tick memories, then put them in a book'; };
   const draw = () => {
     const q = calState.q.trim().toLowerCase();
     const list = q ? S.entries.filter(e => [e.title, e.body, fmtLong(e.date), ...(e.bookIds || []).map(id => bookById(id)?.name), ...(e.peopleIds || []).map(id => personById(id)?.name)].join(' ').toLowerCase().includes(q)) : S.entries;
@@ -376,11 +387,18 @@ function drawEntries() {
     for (const e of list) {
       const k = e.date.slice(0, 7);
       if (k !== cur) { cur = k; html += `<p class="lbl">${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}</p>`; }
-      html += entryCard(e);
+      html += pick ? pickRow(e, pick.has(e.id)) : entryCard(e);
     }
-    body.querySelector('#list').innerHTML = html; hydrateThumbs(body);
+    shown = list;
+    body.querySelector('#list').innerHTML = html; hydrateThumbs(body); count();
   };
   body.querySelector('#q').oninput = (e) => { calState.q = e.target.value; draw(); };
+  const q = (x) => body.querySelector(x);
+  q('#pk') && (q('#pk').onclick = () => { calState.pick = new Set(); drawEntries(); });
+  q('#pkx') && (q('#pkx').onclick = () => { calState.pick = null; drawEntries(); });
+  q('#pkall') && (q('#pkall').onclick = () => { shown.forEach(e => pick.add(e.id)); draw(); });
+  q('#pkgo') && (q('#pkgo').onclick = () => toBookSheet([...pick], (book) => { calState.pick = null; go('#/book/' + book.id); }));
+  if (pick) q('#list').onclick = (e) => { const r = e.target.closest('[data-pk]'); if (!r) return; const on = !pick.has(r.dataset.pk); on ? pick.add(r.dataset.pk) : pick.delete(r.dataset.pk); r.setAttribute('aria-pressed', on); count(); };
   draw();
 }
 function drawCalendar() {
@@ -662,7 +680,7 @@ async function renderKids(arg) {
     const book = S.books.find(b => b.personId === p.id);
     const e = { ...newEntry(), kind: 'kids', author: p.id, title: qn, body: body || '', bookIds: book ? [book.id] : [], peopleIds: [p.id] };
     await saveEntry(e);
-    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, createdAt: new Date().toISOString() });
+    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, speakerId: kind === 'voice' ? p.id : undefined, createdAt: new Date().toISOString() });
     await load();
     area.innerHTML = `<div class="card" style="padding:28px"><span class="serif" style="font-size:28px">Thank you, ${esc(p.name)}!</span><p class="muted">It’s saved in your book.</p><button class="btn" id="again">Next question</button></div>`;
     area.querySelector('#again').onclick = () => renderKids(p.id);
@@ -723,37 +741,26 @@ async function handOver(p) {
   toast(`${p.name}’s file is ready`);
 }
 
-// ---------- photos album ----------
-async function drawPhotos() {
-  const body = $app.querySelector('#jbody');
-  const media = (await DB.all('media')).filter(m => m.kind === 'photo');
-  const byEntry = new Map(S.entries.map(e => [e.id, e]));
-  const items = media.filter(m => byEntry.has(m.entryId)).sort((a, b) => byEntry.get(b.entryId).date.localeCompare(byEntry.get(a.entryId).date));
-  body.innerHTML = items.length ? `<div class="media" style="margin-top:14px">${items.map(m => `<button class="ph" style="border:0;padding:0" data-go="#/write/${m.entryId}" aria-label="Photo from ${fmtShort(byEntry.get(m.entryId).date)}"><img data-media="${m.id}" alt=""></button>`).join('')}</div>` : `<div class="empty">${beaver('photo')}<span class="serif">No photos yet.</span>Add photos to any memory and they’ll gather here.</div>`;
-  hydrateThumbs(body);
-}
+// The photo album lives in photos.js, voice notes in voice.js, the family tree in tree.js, gathering memories into books in gather.js.
 
 // ---------- print a book (Save as PDF) ----------
 async function renderPrint(id) {
   const b = bookById(id); if (!b) return go('#/books');
-  const list = S.entries.filter(e => (e.bookIds || []).includes(id)).sort((a, c) => a.date.localeCompare(c.date));
-  const chapters = b.chapters && b.chapters.length ? b.chapters : [null];
+  const L = bookLayout(b), list = L.all;
+  const article = async (e) => {
+    const media = await DB.mediaFor(e.id);
+    const imgs = [];
+    for (const m of media.filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
+    return `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
+  };
   let html = '';
-  for (const ch of chapters) {
-    const es = list.filter(e => ch === null || (e.chapters || {})[b.id] === ch);
-    if (!es.length) continue;
-    if (ch) html += `<h2 class="pchap">${esc(ch)}</h2>`;
-    for (const e of es) {
-      const media = await DB.mediaFor(e.id);
-      const imgs = [];
-      for (const m of media.filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
-      html += `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
-    }
+  for (const ch of L.chapters) {
+    if (!ch.entries.length) continue;
+    html += `<h2 class="pchap">${esc(ch.name)}</h2>`;
+    for (const e of ch.entries) html += await article(e);
   }
-  if (b.chapters && b.chapters.length) {
-    const rest = list.filter(e => !b.chapters.includes((e.chapters || {})[b.id]));
-    for (const e of rest) html += `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div></article>`;
-  }
+  if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
+  for (const e of L.rest) html += await article(e);
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
     <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
   $app.querySelector('#pr').onclick = () => window.print();
@@ -774,7 +781,7 @@ async function renderWriter(arg) {
     if (params.get('book')) { e.bookIds = [params.get('book')]; if (params.get('chapter')) e.chapters = { [params.get('book')]: params.get('chapter') }; }
     if (params.get('person')) {
       const pid = params.get('person'); e.peopleIds = [pid];
-      const pb = S.books.find(b => b.personId === pid); if (pb) e.bookIds = [pb.id];
+      const pb = S.books.find(b => b.personId === pid); if (pb && !e.bookIds.includes(pb.id)) e.bookIds.push(pb.id);
     }
     if (!e.bookIds.length) { const me = S.books.find(b => b.name === 'me' && !b.personId); if (me) e.bookIds = [me.id]; }
     isNew = true;
@@ -850,16 +857,23 @@ function toggle(arr, id, chip) {
 async function drawMedia() {
   const box = $app.querySelector('#mediabox'); if (!box || !writer) return;
   const photos = writer.media.filter(m => m.kind === 'photo'), voices = writer.media.filter(m => m.kind === 'voice');
-  box.innerHTML = `${photos.length ? `<div class="media">${photos.map(m => `<div class="ph"><img data-media="${m.id}" alt="Photo"><button class="x" data-rm="${m.id}" aria-label="Remove photo">×</button></div>`).join('')}</div>` : ''}
-    ${voices.map((m, i) => `<div class="voice">${icon('mic', 18)}<audio controls preload="metadata" data-audio="${m.id}"></audio><button class="iconbtn" data-rm="${m.id}" aria-label="Remove voice note ${i + 1}">×</button></div>`).join('')}`;
+  box.innerHTML = `${photos.length ? `<div class="media">${photos.map(m => `<div class="ph"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Delete photo">×</button></div>`).join('')}</div>${photos.length ? '<p class="small muted" style="margin:-6px 0 8px">Tap a photo to see it bigger, or × to delete it.</p>' : ''}` : ''}
+    ${voices.map((m, i) => `<div class="voice"><div class="row" style="gap:6px">${icon('mic', 18)}<audio controls preload="metadata" data-audio="${m.id}"></audio><button class="iconbtn" data-rm="${m.id}" aria-label="Delete voice note ${i + 1}">×</button></div>
+      <button class="spk" data-spk="${m.id}">Speaking: <b>${esc(m.speakerId ? speakerName(m.speakerId).replace(' (you)', '') : 'who?')}</b> <span aria-hidden="true">›</span></button></div>`).join('')}`;
   for (const m of writer.media) {
     const u = await mediaUrl(m);
     const el = box.querySelector(`[data-media="${m.id}"],[data-audio="${m.id}"]`); if (el) el.src = u;
   }
+  const removeOne = async (id) => { await DB.del('media', id); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
   box.onclick = async (ev) => {
+    const v = ev.target.closest('[data-view]');
+    if (v) { const ps = writer.media.filter(m => m.kind === 'photo'); photoViewer(ps, ps.findIndex(m => m.id === v.dataset.view), { deleteOne: (m) => removeOne(m.id) }); return; }
+    const sp = ev.target.closest('[data-spk]');
+    if (sp) { const m = writer.media.find(x => x.id === sp.dataset.spk); speakerSheet(m, () => drawMedia()); return; }
     const b = ev.target.closest('[data-rm]'); if (!b) return;
-    if (!(await confirmSheet('Remove this?', 'It will be deleted from this memory.', 'Remove', true))) return;
-    await DB.del('media', b.dataset.rm); writer.media = writer.media.filter(m => m.id !== b.dataset.rm); drawMedia();
+    const isPhoto = (writer.media.find(m => m.id === b.dataset.rm) || {}).kind === 'photo';
+    if (!(await confirmSheet(isPhoto ? 'Delete this photo?' : 'Delete this voice note?', 'It will be removed from this memory and from this phone. This can’t be undone.', 'Delete', true))) return;
+    await removeOne(b.dataset.rm);
   };
 }
 async function toggleRecording() {
@@ -879,7 +893,7 @@ async function toggleRecording() {
     btn.classList.remove('rec'); btn.innerHTML = `${icon('mic', 18)} Voice`;
     const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
     if (!blob.size) return;
-    const m = { id: uid(), entryId: w.e.id, kind: 'voice', blob, mime: blob.type, seconds: Math.round((Date.now() - started) / 1000), createdAt: new Date().toISOString() };
+    const m = { id: uid(), entryId: w.e.id, kind: 'voice', blob, mime: blob.type, seconds: Math.round((Date.now() - started) / 1000), speakerId: 'me', createdAt: new Date().toISOString() };
     w.media.push(m); await ensureSaved(); await DB.put('media', m); drawMedia(); markSaved();
   };
   rec.start(1000); writer.rec = rec;
@@ -918,7 +932,7 @@ const TEMPLATES = {
   'Our roots': ['Grandparents', 'Where we come from', 'Family recipes', 'Traditions', 'Family sayings', 'Stories passed down'],
 };
 function renderBooks() {
-  const counts = {}; S.entries.forEach(e => (e.bookIds || []).forEach(id => counts[id] = (counts[id] || 0) + 1));
+  const counts = {}; S.books.forEach(b => counts[b.id] = bookCount(b));
   const y = new Date().getFullYear();
   const handed = S.books.filter(b => b.handedOver);
   $app.innerHTML = `<main class="screen">
@@ -929,6 +943,7 @@ function renderBooks() {
       <button class="cover add" id="addbook">+ New book</button>
     </div>
     ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
+    ${bookIdeas()}
     ${S.teen ? '' : `<p class="lbl">Your years</p>
     <div class="row"><button class="cover" style="background-color:#30312D;color:#F8F6F1;aspect-ratio:auto;min-height:110px" data-go="#/review/${y}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y}</span><span class="n">Your year in review</span></span></button>
     <button class="cover" style="background-color:#E3DBCE;aspect-ratio:auto;min-height:110px" data-go="#/plan/${y + 1}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y + 1}</span><span class="n">Your plan</span></span></button></div>`}
@@ -938,13 +953,14 @@ function renderBooks() {
     <div class="card"><p style="margin:0 0 8px">Open a book and tap <b>Save as PDF</b> to make a printable copy. Ordering printed books comes later.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
   </main>${tabs('books')}`;
   $app.querySelector('#addbook').onclick = () => bookSheet();
+  bindBookIdeas($app);
 }
-function bookSheet(book) {
+function bookSheet(book, preset) {
   sheet(`<h2>${H(book ? 'Edit book' : 'A new book')}</h2>
     <label class="field"><span>dear; …</span><input id="bn" value="${esc(book ? book.name : '')}" placeholder="e.g. Freddie, us, our roots"></label>
     <p class="small muted" style="margin:0 0 6px">Cover</p>
     <div class="chips" id="cc">${COVER_COLOURS.map(c => `<button class="chip" data-c="${c}" aria-label="Cover colour" aria-pressed="${(book ? book.color : COVER_COLOURS[0]) === c}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>
-    <p class="small muted" style="margin:16px 0 6px">Chapters (optional)</p>
+    <p class="small muted" style="margin:16px 0 6px">Chapters (optional)${book && book.chapterLinks && Object.keys(book.chapterLinks).length ? ' · chapters named after a person fill themselves' : ''}</p>
     ${book ? '' : `<div class="chips" id="tpl" style="margin-bottom:8px">${Object.keys(TEMPLATES).map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}
     <textarea id="chs" class="search" style="min-height:120px;border-radius:14px;padding:10px 14px;margin:0" placeholder="One chapter per line" aria-label="Chapters, one per line">${esc((book && book.chapters || []).join('\n'))}</textarea>
     <div class="row" style="margin-top:20px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>${book ? 'Save' : 'Make book'}</button></div>
@@ -953,14 +969,19 @@ function bookSheet(book) {
     let colour = book ? book.color : COVER_COLOURS[0];
     el.querySelector('#cc').onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; colour = c.dataset.c; el.querySelectorAll('#cc .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === colour)); };
     const tpl = el.querySelector('#tpl');
-    tpl && (tpl.onclick = (e) => { const c = e.target.closest('[data-t]'); if (!c) return; el.querySelector('#chs').value = TEMPLATES[c.dataset.t].join('\n'); if (!el.querySelector('#bn').value) el.querySelector('#bn').value = { 'My life story': 'me', 'Our story': 'us', 'Our roots': 'our roots' }[c.dataset.t] || ''; });
+    const useTpl = (t) => { el.querySelector('#chs').value = TEMPLATES[t].join('\n'); if (!el.querySelector('#bn').value) el.querySelector('#bn').value = { 'My life story': 'me', 'Our story': 'us', 'Our roots': 'our roots' }[t] || ''; el.querySelectorAll('#tpl .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === t)); };
+    tpl && (tpl.onclick = (e) => { const c = e.target.closest('[data-t]'); if (c) useTpl(c.dataset.t); });
+    if (preset && TEMPLATES[preset]) useTpl(preset);
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const n = el.querySelector('#bn').value.trim(); if (!n) return;
       const chapters = el.querySelector('#chs').value.split('\n').map(x => x.trim()).filter(Boolean);
-      if (book) { book.name = n; book.color = colour; book.chapters = chapters; await DB.put('books', book); }
-      else { const b = await addBook(n, { color: colour }); b.chapters = chapters; await DB.put('books', b); }
-      close(); await load(); route();
+      if (book) {
+        book.name = n; book.color = colour; book.chapters = chapters;
+        // A person-chapter keeps its person as long as its name stays the same.
+        if (book.chapterLinks) for (const k of Object.keys(book.chapterLinks)) if (!chapters.includes(k)) delete book.chapterLinks[k];
+        await DB.put('books', book); close(); await load(); route();
+      } else { const b = await addBook(n, { color: colour }); b.chapters = chapters; await DB.put('books', b); close(); await load(); go('#/book/' + b.id); }
     };
     const d = el.querySelector('[data-del]');
     d && (d.onclick = async () => {
@@ -973,27 +994,32 @@ function bookSheet(book) {
 }
 function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
-  const list = S.entries.filter(e => (e.bookIds || []).includes(id)).sort((a, c) => a.date.localeCompare(c.date));
+  const L = bookLayout(b), list = L.all;
   const person = b.personId ? personById(b.personId) : null;
   const card = (e) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + entryCard(e); };
   let body = '';
-  if (b.chapters && b.chapters.length) {
-    for (const ch of b.chapters) {
-      const es = list.filter(e => (e.chapters || {})[b.id] === ch);
-      body += `<div class="row" style="margin:24px 0 8px"><h3 style="flex:1">${esc(ch)}</h3><button class="link small" style="flex:none;font-size:13px" data-go="#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch)}">Add</button></div>${es.map(card).join('') || '<p class="small muted" style="margin:0">Nothing in this chapter yet.</p>'}`;
-    }
-    const rest = list.filter(e => !b.chapters.includes((e.chapters || {})[b.id]));
-    if (rest.length) body += `<h3 style="margin:24px 0 8px">Not in a chapter yet</h3>${rest.map(card).join('')}`;
+  if (L.chapters.length) {
+    L.chapters.forEach((ch, i) => {
+      const lp = ch.personId ? personById(ch.personId) : null;
+      const add = lp ? `#/write/new?person=${lp.id}&book=${b.id}&chapter=${encodeURIComponent(ch.name)}` : `#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch.name)}`;
+      body += `<div class="chap"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${i + 1}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
+        ${ch.entries.map(card).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
+    });
+    if (L.rest.length) body += `<h3 style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(card).join('')}`;
   } else body = list.map(card).join('');
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
-    <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
-    <div class="row" style="margin:16px 0"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
-    ${list.length || (b.chapters && b.chapters.length) ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write a memory, or add one from your journal by ticking this book.</div>`}
+    <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
+    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
+    <div class="chips"><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    ${list.length || L.chapters.length ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => bookSheet(b);
+  $app.querySelector('#addm').onclick = () => memoriesPickerSheet(b);
+  const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
+  $app.querySelector('#bhelp').onclick = booksHelpSheet;
 }
 
 // ---------- people ----------
@@ -1018,15 +1044,10 @@ function personRow(p) {
 }
 function renderPeople(arg) {
   const kids = children();
-  let list;
-  if (peopleView === 'tree') {
-    const order = ['Grandparents', 'Parents', 'You', 'Partner', 'Brothers & sisters', 'Children', 'Grandchildren', 'Friends & others'];
-    list = order.map(g => {
-      if (g === 'You') return `<div style="text-align:center;margin:14px 0"><span class="chip" aria-pressed="true" style="display:inline-flex"><span class="serif">${esc(S.name || 'You')}</span></span></div>`;
-      const ps = S.people.filter(p => groupOf(p) === g);
-      return ps.length ? `<p class="lbl" style="text-align:center">${g}</p><div class="chips" style="justify-content:center">${ps.map(p => `<button class="chip" data-go="#/person/${p.id}"><span class="serif">${esc(p.name)}</span></button>`).join('')}</div>` : '';
-    }).join('') + `<p class="small muted" style="text-align:center;margin-top:18px">Placed by “who they are to you”. Edit a person to move them.</p>`;
-  } else list = S.people.map(personRow).join('') || `<div class="empty">${beaver('wave')}<span class="serif">No one here yet.</span>Add the people you write about.</div>`;
+  const tree = peopleView === 'tree' && !S.teen;
+  const list = tree ? '<div id="treehost"></div>'
+    : S.people.length ? `${S.people.length > 6 ? `<label class="sr" for="pfind">Find someone</label><input id="pfind" class="search" type="search" placeholder="Find someone" autocomplete="off" style="margin-top:0">` : ''}<div id="plist">${S.people.map(personRow).join('')}</div>`
+    : `<div class="empty">${beaver('wave')}<span class="serif">No one here yet.</span>Add the people you write about.</div>`;
   $app.innerHTML = `<main class="screen">
     ${header('Your people')}
     ${S.teen ? '' : `<div class="seg" role="group" aria-label="View" style="margin-top:12px"><button aria-pressed="${peopleView === 'list'}" data-v="list">List</button><button aria-pressed="${peopleView === 'tree'}" data-v="tree">Family tree</button></div>`}
@@ -1039,6 +1060,9 @@ function renderPeople(arg) {
     </div><p class="small muted">To hand over a child’s file, open their page.</p>` : '<p class="small muted">Mark someone as your child when you add or edit them to use Kids mode, sealed letters and handover.</p>'}` : ''}
   </main>${tabs('people')}`;
   $app.querySelector('#addp').onclick = () => personSheet();
+  if (tree) drawTree($app.querySelector('#treehost'));
+  const pf = $app.querySelector('#pfind');
+  pf && (pf.oninput = () => { const v = pf.value.trim().toLowerCase(); $app.querySelector('#plist').innerHTML = S.people.filter(p => !v || p.name.toLowerCase().includes(v) || (p.relation || '').toLowerCase().includes(v)).map(personRow).join('') || '<p class="muted small">No one by that name.</p>'; });
   const seg = $app.querySelector('.seg'); seg && (seg.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { peopleView = b.dataset.v; renderPeople(); } });
 }
 function personSheet(p) {
@@ -1047,17 +1071,22 @@ function personSheet(p) {
     <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum, Grandad"></label>
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
+    <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
+    <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
     ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them their own book</span></label>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
     rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; };
+    const parents = new Set((p && p.parentIds) || []);
+    el.querySelector('#ppar').onclick = (e) => { const c = e.target.closest('[data-par]'); if (!c) return; const on = !parents.has(c.dataset.par); on ? parents.add(c.dataset.par) : parents.delete(c.dataset.par); c.setAttribute('aria-pressed', on); };
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked;
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents];
       await DB.put('people', rec);
       if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
@@ -1069,12 +1098,15 @@ function personSheet(p) {
       if (!(await confirmSheet(`Remove ${p.name}?`, 'They’re removed from People. Memories and their book stay.', 'Remove', true))) return;
       for (const e of S.entries.filter(x => (x.peopleIds || []).includes(p.id))) { e.peopleIds = e.peopleIds.filter(id => id !== p.id); await saveEntry(e); }
       for (const b of S.books.filter(b => b.personId === p.id)) { b.personId = null; await DB.put('books', b); }
+      for (const o of S.people.filter(o => (o.parentIds || []).includes(p.id))) { o.parentIds = o.parentIds.filter(x => x !== p.id); await DB.put('people', o); }
       await DB.del('people', p.id); await load(); go('#/people');
     });
   });
 }
-function renderPerson(id) {
+async function renderPerson(id) {
   const p = personById(id); if (!p) return go('#/people');
+  const ids = new Set(S.entries.map(e => e.id));
+  const voices = (await DB.all('media')).filter(m => m.kind === 'voice' && m.speakerId === id && ids.has(m.entryId));
   const pb = S.books.find(b => b.personId === id);
   const list = S.entries.filter(e => (e.peopleIds || []).includes(id) || (pb && (e.bookIds || []).includes(pb.id)));
   const letters = S.letters.filter(l => l.toPersonId === id);
@@ -1087,6 +1119,8 @@ function renderPerson(id) {
     <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
+    <div class="chips" style="margin-bottom:8px"><button class="chip" id="aschap">Add ${esc(p.name)} to a book as a chapter</button></div>
+    ${voices.length ? `<p class="lbl">${esc(p.name)}’s voice</p><button class="card" id="hear" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;min-height:60px"><span class="vplay" aria-hidden="true">${playIcon(false)}</span><span style="flex:1"><span style="display:block">Listen to ${esc(p.name)}</span><span class="small muted">${voices.length} voice note${voices.length === 1 ? '' : 's'} where ${esc(p.name)} is speaking</span></span><span aria-hidden="true">→</span></button>` : ''}
     ${letters.length ? `<p class="lbl">Letters to ${esc(p.name)}</p>${letters.map(letterCard).join('')}` : ''}
     <p class="lbl">Memories</p>
     ${list.map(entryCard).join('') || `<div class="empty"><span class="serif">No memories yet.</span>Tick ${esc(p.name)} under “Who was there” when you write.</div>`}
@@ -1094,6 +1128,8 @@ function renderPerson(id) {
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
   const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
+  $app.querySelector('#aschap').onclick = () => personToBookSheet(p);
+  const hr = $app.querySelector('#hear'); hr && (hr.onclick = () => { voiceWho = p.id; go('#/journal/voice'); });
 }
 
 // ---------- settings, export, restore ----------
@@ -1102,7 +1138,7 @@ const safeName = (s) => String(s).replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slic
 
 async function makeExportZip({ entries, books, people, media, name, meta }) {
   const files = [];
-  const mediaMeta = media.map(m => ({ id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name || null, seconds: m.seconds || null, createdAt: m.createdAt, file: `media/${m.id}.${extFor(m.mime, m.kind)}` }));
+  const mediaMeta = media.map(m => ({ id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name || null, seconds: m.seconds || null, speakerId: m.speakerId || null, createdAt: m.createdAt, file: `media/${m.id}.${extFor(m.mime, m.kind)}` }));
   const data = { app: 'dear;', format: 1, version: VERSION, exportedAt: new Date().toISOString(), name, entries, books, people, media: mediaMeta, meta: meta || {} };
   files.push({ name: 'dear-backup.json', data: JSON.stringify(data, null, 2) });
   const bName = (id) => (books.find(b => b.id === id) || {}).name;
@@ -1114,7 +1150,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
       (e.bookIds || []).length ? `Books: ${(e.bookIds || []).map(bName).filter(Boolean).map(n => 'dear; ' + n).join(', ')}` : '',
       (e.peopleIds || []).length ? `People: ${(e.peopleIds || []).map(pName).filter(Boolean).join(', ')}` : '',
       e.mood ? `Mood: ${e.mood}` : '', e.fav ? 'Favourite' : '',
-      mm.length ? `Attachments:\n${mm.map(m => '  ' + m.file).join('\n')}` : ''].filter(x => x !== '').join('\n');
+      mm.length ? `Attachments:\n${mm.map(m => '  ' + m.file + (m.kind === 'voice' && m.speakerId ? ` (speaking: ${m.speakerId === 'me' ? (name || 'me') : (pName(m.speakerId) || 'someone')})` : '')).join('\n')}` : ''].filter(x => x !== '').join('\n');
     files.push({ name: `${e.kind === 'letter' ? 'letters' : 'entries'}/${e.date} ${safeName(e.title || (e.body || '').split('\n')[0] || 'memory')} ${e.id.slice(0, 4)}.txt`, data: txt + '\n' });
   }
   for (const m of media) files.push({ name: `media/${m.id}.${extFor(m.mime, m.kind)}`, data: m.blob });
@@ -1157,7 +1193,7 @@ async function restoreFrom(f) {
     for (const e of data.entries) await DB.put('entries', e);
     for (const m of data.media) {
       const bytes = z.get(m.file);
-      await DB.put('media', { id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name, seconds: m.seconds, createdAt: m.createdAt, blob: new Blob([bytes], { type: m.mime }) });
+      await DB.put('media', { id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name, seconds: m.seconds, speakerId: m.speakerId || null, createdAt: m.createdAt, blob: new Blob([bytes], { type: m.mime }) });
     }
     for (const [k, v] of Object.entries(data.meta || {})) {
       if (k === 'goals') { const cur = await DB.getMeta('goals', []); const ids = new Set(cur.map(g => g.id)); await DB.setMeta('goals', [...cur, ...v.filter(g => !ids.has(g.id))]); }

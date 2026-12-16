@@ -1,0 +1,199 @@
+// dear; — the family tree as a board you can drag, pinch and zoom, so it stays readable with 5 people or 150.
+'use strict';
+
+const TREE = { W: 136, H: 60, GAP: 16, ROW: 120 };
+const GEN_OF = { Grandparents: -2, Parents: -1, Partner: 0, 'Brothers & sisters': 0, Children: 1, Grandchildren: 2 };
+const GEN_NAME = { '-3': 'Great-grandparents', '-2': 'Grandparents', '-1': 'Parents', '0': 'Your generation', '1': 'Children', '2': 'Grandchildren', '3': 'Great-grandchildren' };
+
+// Works out who sits where. Generations come from "who they are to you", or from the parents set on a person.
+function treeLayout() {
+  const nodes = new Map();
+  nodes.set('me', { id: 'me', name: S.name || 'You', relation: 'You', gen: 0, parents: [], me: true });
+  const others = [];
+  for (const p of S.people) {
+    const g = groupOf(p);
+    const n = { id: p.id, name: p.name, relation: p.relation || '', color: p.color, gen: GEN_OF[g] ?? null, parents: (p.parentIds || []).filter(id => id !== p.id && (id === 'me' || personById(id))), group: g };
+    n.manual = n.parents.length > 0;
+    nodes.set(p.id, n);
+  }
+  const ofGroup = (g) => [...nodes.values()].filter(n => n.group === g);
+  const parentsGroup = ofGroup('Parents').map(n => n.id);
+  const partners = ofGroup('Partner').map(n => n.id);
+  // Sensible links when none are set: your parents above you and your brothers and sisters, your children below you and your partner.
+  const me = nodes.get('me');
+  me.parents = parentsGroup.slice();
+  for (const n of nodes.values()) {
+    if (n.me || n.parents.length) continue;
+    if (n.group === 'Brothers & sisters') n.parents = parentsGroup.slice();
+    if (n.group === 'Children') n.parents = ['me', ...partners];
+  }
+  // A parent set by hand decides the generation (one below the parent), so a grandchild sits under the right child.
+  for (let pass = 0; pass < 8; pass++) {
+    for (const n of nodes.values()) {
+      if (!n.manual) continue;
+      const gs = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null).map(x => x.gen);
+      if (gs.length) n.gen = Math.max(...gs) + 1;
+    }
+  }
+  for (const n of nodes.values()) if (n.gen === null) others.push(n);
+  const placed = [...nodes.values()].filter(n => n.gen !== null);
+  const gens = [...new Set(placed.map(n => n.gen))].sort((a, b) => a - b);
+  const rows = new Map(gens.map(g => [g, placed.filter(n => n.gen === g)]));
+  const step = TREE.W + TREE.GAP;
+  const childrenOf = (id) => placed.filter(n => n.parents.includes(id));
+  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+  const resolve = (row) => {
+    row.sort((a, b) => a.want - b.want || (a.me ? -1 : b.me ? 1 : 0) || a.name.localeCompare(b.name));
+    for (let i = 0; i < row.length; i++) row[i].x = i ? Math.max(row[i].want, row[i - 1].x + step) : row[i].want;
+    const shift = mean(row.map(n => n.want - n.x));
+    row.forEach(n => n.x += shift);
+  };
+  placed.forEach(n => { n.x = 0; n.want = n.me ? 0 : partners.includes(n.id) ? 1 : 0; });
+  for (let it = 0; it < 3; it++) {
+    for (const g of gens) {
+      const row = rows.get(g);
+      for (const n of row) {
+        const ps = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null && x.gen < n.gen);
+        if (ps.length) n.want = mean(ps.map(x => x.x)) + (partners.includes(n.id) ? 0.5 : 0);
+        else if (it > 0) { const cs = childrenOf(n.id); if (cs.length) n.want = mean(cs.map(c => c.x)); }
+        if (n.me) n.want = it ? n.want : 0;
+        if (partners.includes(n.id) && it) n.want = me.x + 1;
+      }
+      resolve(row);
+    }
+  }
+  const top = gens[0];
+  placed.forEach(n => n.y = (n.gen - top) * TREE.ROW);
+  // Friends and others: a row of their own at the bottom.
+  const bottom = placed.length ? Math.max(...placed.map(n => n.y)) + TREE.ROW + 30 : 0;
+  const xs = placed.map(n => n.x);
+  const mid = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
+  const perRow = Math.max(4, Math.ceil(Math.sqrt(others.length * 2)));
+  others.sort((a, b) => a.name.localeCompare(b.name)).forEach((n, i) => {
+    const r = Math.floor(i / perRow), c = i % perRow, inRow = Math.min(perRow, others.length - r * perRow);
+    n.x = mid + (c - (inRow - 1) / 2) * step; n.y = bottom + r * (TREE.H + 24); n.other = true;
+  });
+  const all = [...placed, ...others];
+  const labels = gens.map(g => ({ y: (g - top) * TREE.ROW, text: GEN_NAME[g] || '' }));
+  if (others.length) labels.push({ y: bottom, text: 'Friends & others' });
+  return { all, nodes, labels, partners };
+}
+
+function treeSvg(L) {
+  const { W, H } = TREE;
+  const at = new Map(L.all.map(n => [n.id, n]));
+  let lines = '';
+  for (const n of L.all) {
+    if (n.other) continue;
+    const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y);
+    if (!ps.length) continue;
+    const sameRow = ps.every(p => p.y === ps[0].y);
+    const from = sameRow ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
+    for (const f of from) {
+      const y1 = f.y + H / 2 + (sameRow && ps.length > 1 ? -H / 2 : 0), y2 = n.y - H / 2, my = (y1 + y2) / 2;
+      lines += `<path d="M${f.x} ${y1}V${my}H${n.x}V${y2}" />`;
+    }
+    if (sameRow && ps.length > 1) {
+      const xs = ps.map(p => p.x).sort((a, b) => a - b);
+      lines += `<path d="M${xs[0] + W / 2} ${ps[0].y}H${xs[xs.length - 1] - W / 2}" />`;
+    }
+  }
+  // Partners hold hands with you.
+  const me = at.get('me');
+  for (const id of L.partners) { const p = at.get(id); if (p && me && p.y === me.y) { const [a, b] = [me, p].sort((x, y) => x.x - y.x); lines += `<path class="couple" d="M${a.x + W / 2} ${a.y}H${b.x - W / 2}" />`; } }
+  const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+  const nodes = L.all.map(n => `<g class="tnode${n.me ? ' me' : ''}" data-pid="${n.id}" transform="translate(${n.x - W / 2} ${n.y - H / 2})" tabindex="0" role="button" aria-label="${esc(n.name)}${n.relation && !n.me ? ', ' + esc(n.relation) : ''}">
+      <rect width="${W}" height="${H}" rx="14" />
+      <circle cx="28" cy="${H / 2}" r="17" fill="${n.me ? '#F8F6F1' : (n.color || '#B5BDAC')}" />
+      <text class="ini" x="28" y="${H / 2 + 7}" text-anchor="middle">${esc((n.name[0] || '?'))}</text>
+      <text class="nm" x="52" y="${n.relation && !n.me ? H / 2 - 1 : H / 2 + 6}">${esc(short(n.name, 11))}</text>
+      ${n.relation && !n.me ? `<text class="rl" x="52" y="${H / 2 + 15}">${esc(short(n.relation, 14))}</text>` : ''}
+    </g>`).join('');
+  const lx = Math.min(...L.all.map(n => n.x)) - W / 2;
+  const labels = L.labels.map(l => `<text class="glbl" x="${lx}" y="${l.y - H / 2 - 12}">${esc(l.text.toUpperCase())}</text>`).join('');
+  return { lines, nodes, labels };
+}
+
+function drawTree(host) {
+  const L = treeLayout();
+  const { W, H } = TREE;
+  const xs = L.all.map(n => n.x), ys = L.all.map(n => n.y);
+  const box = { x0: Math.min(...xs) - W / 2 - 24, x1: Math.max(...xs) + W / 2 + 24, y0: Math.min(...ys) - H / 2 - 44, y1: Math.max(...ys) + H / 2 + 24 };
+  const parts = treeSvg(L);
+  host.innerHTML = `<div class="tree" id="tw">
+      <svg id="tsvg" xmlns="http://www.w3.org/2000/svg"><g id="tg"><g class="tlines">${parts.lines}</g><g class="tlabels">${parts.labels}</g>${parts.nodes}</g></svg>
+      <div class="tctl"><button class="iconbtn" data-z="in" aria-label="Zoom in">${icon('plus', 20)}</button><button class="iconbtn" data-z="out" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="iconbtn" data-z="fit" aria-label="Show everyone"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button class="iconbtn" data-z="me" aria-label="Back to you"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
+    </div>
+    <div class="row" style="margin-top:10px"><label class="sr" for="tfind">Find someone in the tree</label><input id="tfind" class="search" type="search" placeholder="Find someone" autocomplete="off" style="margin:0"></div>
+    <div class="chips" id="tfound" style="margin-top:8px"></div>
+    <p class="small muted" style="margin:10px 0 0">Drag to move around, pinch or use + and − to zoom. Tap someone to open them. To put someone under the right branch, edit them and choose their parents.</p>`;
+  const wrap = host.querySelector('#tw'), g = host.querySelector('#tg');
+  let k = 1, tx = 0, ty = 0;
+  const apply = (smooth) => { g.style.transition = smooth ? 'transform .3s ease' : 'none'; g.style.transform = `translate(${tx}px,${ty}px) scale(${k})`; };
+  const size = () => wrap.getBoundingClientRect();
+  const clampK = (v) => Math.min(2.5, Math.max(0.15, v));
+  const zoomAt = (nk, cx, cy, smooth) => { nk = clampK(nk); tx = cx - (cx - tx) * nk / k; ty = cy - (cy - ty) * nk / k; k = nk; apply(smooth); };
+  const centerOn = (n, nk, smooth) => { const r = size(); k = clampK(nk); tx = r.width / 2 - n.x * k; ty = r.height / 2 - n.y * k; apply(smooth); };
+  const fit = (smooth) => {
+    const r = size(), bw = box.x1 - box.x0, bh = box.y1 - box.y0;
+    k = clampK(Math.min(r.width / bw, r.height / bh, 1.1));
+    tx = (r.width - bw * k) / 2 - box.x0 * k; ty = (r.height - bh * k) / 2 - box.y0 * k; apply(smooth);
+  };
+  const meNode = L.all.find(n => n.me);
+  // A big family would be tiny when it all fits, so start on you at a readable size instead.
+  const start = () => { fit(false); if (k < 0.6) centerOn(meNode, 0.85, false); };
+  requestAnimationFrame(start);
+
+  const pts = new Map();
+  let downAt = null, moved = 0, pinch = null;
+  wrap.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.tctl')) return;
+    wrap.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 1) { downAt = { x: e.clientX, y: e.clientY, node: e.target.closest('[data-pid]') }; moved = 0; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k }; moved = 99; }
+  });
+  wrap.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId), cur = { x: e.clientX, y: e.clientY };
+    pts.set(e.pointerId, cur);
+    if (pts.size === 1) { tx += cur.x - prev.x; ty += cur.y - prev.y; moved += Math.abs(cur.x - prev.x) + Math.abs(cur.y - prev.y); apply(false); }
+    else if (pts.size === 2 && pinch) {
+      const [a, b] = [...pts.values()], r = size();
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const cx = (a.x + b.x) / 2 - r.left, cy = (a.y + b.y) / 2 - r.top;
+      // Move with the fingers' midpoint as well as zooming around it.
+      const pcx = cx - (cur.x - prev.x) / 2, pcy = cy - (cur.y - prev.y) / 2;
+      tx += cx - pcx; ty += cy - pcy;
+      zoomAt(pinch.k * d / pinch.d, cx, cy, false);
+    }
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size && downAt && moved < 8 && downAt.node) openNode(downAt.node.dataset.pid);
+    if (!pts.size) downAt = null;
+  };
+  wrap.addEventListener('pointerup', up); wrap.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); pinch = null; downAt = null; });
+  wrap.addEventListener('wheel', (e) => { e.preventDefault(); const r = size(); zoomAt(k * Math.exp(-e.deltaY * 0.0022), e.clientX - r.left, e.clientY - r.top, false); }, { passive: false });
+  wrap.addEventListener('keydown', (e) => { const n = e.target.closest('[data-pid]'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNode(n.dataset.pid); } });
+  host.querySelector('.tctl').onclick = (e) => {
+    const b = e.target.closest('[data-z]'); if (!b) return;
+    const r = size();
+    if (b.dataset.z === 'in') zoomAt(k * 1.35, r.width / 2, r.height / 2, true);
+    if (b.dataset.z === 'out') zoomAt(k / 1.35, r.width / 2, r.height / 2, true);
+    if (b.dataset.z === 'fit') fit(true);
+    if (b.dataset.z === 'me') centerOn(meNode, Math.max(k, 0.85), true);
+  };
+  const flash = (id) => { const el = g.querySelector(`[data-pid="${CSS.escape(id)}"]`); if (!el) return; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 1600); };
+  const found = host.querySelector('#tfound');
+  host.querySelector('#tfind').oninput = (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    const hits = q ? L.all.filter(n => !n.me && (n.name.toLowerCase().includes(q) || n.relation.toLowerCase().includes(q))).slice(0, 6) : [];
+    found.innerHTML = hits.map(n => `<button class="chip" data-f="${n.id}"><span class="serif">${esc(n.name)}</span>${n.relation ? ` <span class="small muted">${esc(n.relation)}</span>` : ''}</button>`).join('') || (q ? '<span class="small muted">No one by that name.</span>' : '');
+    if (hits.length === 1) { centerOn(hits[0], Math.max(k, 1), true); flash(hits[0].id); }
+  };
+  found.onclick = (e) => { const c = e.target.closest('[data-f]'); if (!c) return; const n = L.all.find(x => x.id === c.dataset.f); centerOn(n, Math.max(k, 1), true); flash(n.id); };
+}
+function openNode(id) { go(id === 'me' ? '#/settings' : '#/person/' + id); }
