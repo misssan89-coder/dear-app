@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.6';
+const VERSION = '0.4.7';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -410,7 +410,7 @@ function drawEntries() {
   const body = $app.querySelector('#jbody');
   const pick = calState.pick;
   body.innerHTML = `<label class="sr" for="q">Search your memories</label><input id="q" class="search" type="search" placeholder="Search memories, names or dates" value="${esc(calState.q)}">
-    ${S.entries.length ? `<div class="row" style="margin:-4px 0 0"><span class="small muted" id="pickn">${pick ? '' : 'Put memories you’ve written into a book'}</span><span class="row" style="flex:none;gap:4px">${pick ? '<button class="link small" id="pkall" style="font-size:14px">All shown</button><button class="link small" id="pkx" style="font-size:14px">Cancel</button>' : '<button class="link small" id="pk" style="font-size:14px">Select</button>'}</span></div>` : ''}
+    ${S.entries.length ? `<div class="row" style="margin:-4px 0 0"><span class="small muted" id="pickn">${pick ? '' : 'Swipe left to delete · Select to put in a book'}</span><span class="row" style="flex:none;gap:4px">${pick ? '<button class="link small" id="pkall" style="font-size:14px">All shown</button><button class="link small" id="pkx" style="font-size:14px">Cancel</button>' : '<button class="link small" id="pk" style="font-size:14px">Select</button>'}</span></div>` : ''}
     <div id="list"></div>
     ${pick ? '<div class="actionbar"><button class="btn block" id="pkgo" disabled>Tick memories, then put them in a book</button></div>' : ''}`;
   let shown = [];
@@ -423,7 +423,7 @@ function drawEntries() {
     for (const e of list) {
       const k = e.date.slice(0, 7);
       if (k !== cur) { cur = k; html += `<p class="lbl">${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}</p>`; }
-      html += pick ? pickRow(e, pick.has(e.id)) : entryCard(e);
+      html += pick ? pickRow(e, pick.has(e.id)) : `<div class="vswipe" data-esw="${e.id}"><span class="vunder" aria-hidden="true">Delete</span>${entryCard(e)}</div>`;
     }
     shown = list;
     body.querySelector('#list').innerHTML = html; hydrateThumbs(body); count();
@@ -434,6 +434,11 @@ function drawEntries() {
   q('#pkx') && (q('#pkx').onclick = () => { calState.pick = null; drawEntries(); });
   q('#pkall') && (q('#pkall').onclick = () => { shown.forEach(e => pick.add(e.id)); draw(); });
   q('#pkgo') && (q('#pkgo').onclick = () => toBookSheet([...pick], (book) => { calState.pick = null; go('#/book/' + book.id); }));
+  // Swipe a memory left to delete it, after a check.
+  if (!pick) swipeRows(q('#list'), '[data-esw]', async (row, back) => {
+    if (!(await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. This can’t be undone.', 'Delete', true))) return back();
+    await deleteEntry(row.dataset.esw); await load(); toast('Memory deleted'); draw();
+  });
   if (pick) q('#list').onclick = (e) => { const r = e.target.closest('[data-pk]'); if (!r) return; const on = !pick.has(r.dataset.pk); on ? pick.add(r.dataset.pk) : pick.delete(r.dataset.pk); r.setAttribute('aria-pressed', on); count(); };
   draw();
 }

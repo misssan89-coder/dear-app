@@ -298,3 +298,4 @@ body:has(.pvscreen) .fab{display:none}
 .vswipe .vrow{position:relative;z-index:1}
 .vunder{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:20px;font-size:14px;color:#8A3B2E;background:var(--note)}
 .vswipe.armed .vunder{background:#8A3B2E;color:#fff}
+.vswipe>.entry{position:relative;z-index:1}
