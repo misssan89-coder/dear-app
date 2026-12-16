@@ -1,6 +1,9 @@
 @font-face{font-family:Inter;src:url(fonts/Inter-Light.woff2) format('woff2');font-weight:300;font-display:swap}
 @font-face{font-family:Inter;src:url(fonts/Inter-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:Inter;src:url(fonts/Inter-Medium.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'EB Garamond';src:url(fonts/EBGaramond-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'EB Garamond';src:url(fonts/EBGaramond-Italic.woff2) format('woff2');font-style:italic;font-weight:400;font-display:swap}
+@font-face{font-family:Tinos;src:url(fonts/Tinos-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'Instrument Serif';src:url(fonts/InstrumentSerif-Italic.ttf) format('truetype');font-style:italic;font-weight:400;font-display:swap}
 
 :root{
@@ -356,3 +359,26 @@ body[data-kids] .screen.full{padding-bottom:96px}
 .homehi .beaver{flex:none;width:76px;height:auto;margin:0}
 .kidhi .beaver{flex:none;width:52px;height:auto;margin:0}
 .bookshi .beaver{flex:none;width:60px;height:auto;margin:0}
+
+/* Book headings: a classic book face (EB Garamond), a Times-style face (Tinos), or the dear; italic. Chosen per book. */
+.bookfont{--bh:'EB Garamond',Garamond,Georgia,serif;--bhs:normal}
+.bookfont.hf-times{--bh:Tinos,'Times New Roman',Times,serif}
+.bookfont.hf-dear{--bh:'Instrument Serif',serif;--bhs:italic}
+.bookfont h2,.bookfont h3,.bookfont .serif,.bookfont .pchap,.bookfont .cname,.bookfont .cnum,.bookfont .chap h3,.bookfont #ch-rest{font-family:var(--bh);font-style:var(--bhs);font-weight:400}
+.bookfont:not(.hf-dear) h3{font-size:22px;letter-spacing:.005em}
+.bookfont:not(.hf-dear) .pchap{font-size:28px}
+
+/* Real-book typesetting: the story in the book face, even edges, a large first letter at each chapter, running head and page number. */
+.bookfont{--bt:'EB Garamond',Garamond,Georgia,serif}
+.bookfont.hf-times{--bt:Tinos,'Times New Roman',Times,serif}
+.bookfont .pv-body,.bookfont .pbody{font-family:var(--bt);font-size:16.5px;line-height:1.55;text-align:justify;hyphens:auto;-webkit-hyphens:auto;text-wrap:pretty}
+.bookfont.hf-times .pv-body,.bookfont.hf-times .pbody{font-size:15px}
+.bookfont .pdate{font-family:var(--bt);font-size:12.5px;letter-spacing:.12em;text-transform:uppercase}
+.bookfont .dropcap::first-letter,.bookfont .pchap+.pentry .pbody::first-letter{float:left;font-family:var(--bh);font-style:normal;font-size:3.4em;line-height:.82;padding:.06em .08em 0 0;color:var(--ink)}
+.pv-in{min-height:100%;display:flex;flex-direction:column}
+.pv-main{flex:1;display:flex;flex-direction:column}
+.pv-main>.pv-chap{flex:1;height:auto}
+.pv-run{font-family:var(--bh);font-style:var(--bhs);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:center;min-height:16px;margin:-10px 0 14px}
+.pv-folio{font-family:var(--bt);font-size:12px;color:var(--muted);text-align:center;margin-top:16px}
+
+.bookfont .pv-chap .small{font-family:var(--bt);letter-spacing:.16em;text-transform:uppercase;font-size:12px}
