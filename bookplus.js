@@ -223,7 +223,7 @@ async function renderPreview(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const pages = [];
-  pages.push(`<div class="pv-cover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:40px;line-height:1.1">${esc(b.name)}</div><p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `<br>${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></div>`);
+  pages.push(`<div class="pv-cover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:40px;line-height:1.1">${esc(b.name)}</div><p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `<br>${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</div>`);
   const shown = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) }));
   if (shown.length) pages.push(`<h2 class="pv-h">Contents</h2>${shown.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}`);
   const entryPage = async (e) => {

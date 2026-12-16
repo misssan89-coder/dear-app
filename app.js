@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.10';
+const VERSION = '0.4.11';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -936,7 +936,7 @@ async function renderPrint(id) {
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
   for (const e of L.rest) html += await article(e);
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
-    <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
+    <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
   $app.querySelector('#pr').onclick = () => window.print();
 }
 
@@ -1259,12 +1259,58 @@ function renderPeople(arg) {
   pf && (pf.oninput = () => { const v = pf.value.trim().toLowerCase(); $app.querySelector('#plist').innerHTML = S.people.filter(p => !v || p.name.toLowerCase().includes(v) || (p.relation || '').toLowerCase().includes(v)).map(personRow).join('') || '<p class="muted small">No one by that name.</p>'; });
   const seg = $app.querySelector('.seg'); seg && (seg.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { peopleView = b.dataset.v; renderPeople(); } });
 }
+// ---------- a baby record: when, where, how heavy and how long they were ----------
+function babyFields(p) {
+  const r = (p && p.birth) || {}, wu = r.wUnit || 'lb', lu = r.lUnit || 'cm';
+  return `<div id="baby" class="babybox"><p class="serif" style="font-size:20px;margin:0">The day they were born</p><p class="small muted" style="margin:2px 0 10px">All optional. It goes on their page and the cover of their book.</p>
+    <div class="row" style="gap:10px"><label class="field" style="flex:1"><span>Time</span><input id="btime" type="time" value="${esc(r.time || '')}"></label>
+    <label class="field" style="flex:1.4"><span>Place</span><input id="bplace" value="${esc(r.place || '')}" placeholder="Hospital, town"></label></div>
+    <div class="field"><span>Weight</span><div class="row" style="gap:8px;align-items:center">
+      <span id="wlb" class="row" style="gap:6px;flex:1" ${wu === 'kg' ? 'hidden' : ''}><input id="blb" inputmode="numeric" type="number" min="0" max="20" value="${esc(r.lb ?? '')}" aria-label="Pounds" style="width:70px"><span class="small">lb</span><input id="boz" inputmode="decimal" type="number" min="0" max="15.9" step="0.1" value="${esc(r.oz ?? '')}" aria-label="Ounces" style="width:70px"><span class="small">oz</span></span>
+      <span id="wkg" class="row" style="gap:6px;flex:1" ${wu === 'kg' ? '' : 'hidden'}><input id="bkg" inputmode="decimal" type="number" min="0" max="9" step="0.01" value="${esc(r.kg ?? '')}" aria-label="Kilograms" style="width:90px"><span class="small">kg</span></span>
+      <div class="seg mini" id="wu"><button type="button" data-u="lb" aria-pressed="${wu !== 'kg'}">lb oz</button><button type="button" data-u="kg" aria-pressed="${wu === 'kg'}">kg</button></div></div></div>
+    <div class="field"><span>Length</span><div class="row" style="gap:8px;align-items:center"><span class="row" style="gap:6px;flex:1"><input id="blen" inputmode="decimal" type="number" min="0" max="80" step="0.1" value="${esc(r.len ?? '')}" aria-label="Length" style="width:90px"><span class="small" id="lul">${lu}</span></span>
+      <div class="seg mini" id="lu"><button type="button" data-u="cm" aria-pressed="${lu !== 'in'}">cm</button><button type="button" data-u="in" aria-pressed="${lu === 'in'}">inches</button></div></div></div>
+    <label class="field"><span>Anything else (hair, eyes, first cry…)</span><input id="bnote" value="${esc(r.note || '')}" maxlength="200"></label></div>`;
+}
+function bindBabyFields(el) {
+  const seg = (id, fn) => el.querySelector(id).onclick = (e) => { const b = e.target.closest('[data-u]'); if (!b) return; el.querySelectorAll(id + ' button').forEach(x => x.setAttribute('aria-pressed', x === b)); fn(b.dataset.u); };
+  seg('#wu', (u) => { el.querySelector('#wlb').hidden = u === 'kg'; el.querySelector('#wkg').hidden = u !== 'kg'; });
+  seg('#lu', (u) => { el.querySelector('#lul').textContent = u; });
+}
+function readBabyFields(el) {
+  const v = (id) => el.querySelector(id).value.trim(), n = (id) => v(id) === '' ? null : +v(id);
+  const wUnit = el.querySelector('#wu [aria-pressed="true"]').dataset.u, lUnit = el.querySelector('#lu [aria-pressed="true"]').dataset.u;
+  const r = { time: v('#btime'), place: v('#bplace'), wUnit, lUnit, len: n('#blen'), note: v('#bnote') };
+  if (wUnit === 'kg') r.kg = n('#bkg'); else { r.lb = n('#blb'); r.oz = n('#boz'); }
+  return r.time || r.place || r.len !== null || r.kg != null || r.lb != null || r.oz != null || r.note ? r : null;
+}
+function fmtTime12(t) { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; }
+function birthFacts(p) {
+  const r = p && p.birth; if (!r) return [];
+  const w = r.wUnit === 'kg' ? (r.kg != null ? `${r.kg} kg` : '') : (r.lb != null || r.oz != null ? `${r.lb || 0} lb ${r.oz || 0} oz` : '');
+  return [
+    ['Born', [p.birthday ? fmtLong(p.birthday) : '', r.time ? 'at ' + fmtTime12(r.time) : ''].filter(Boolean).join(' ')],
+    ['Where', r.place], ['Weight', w], ['Length', r.len != null ? `${r.len} ${r.lUnit === 'in' ? 'inches' : 'cm'}` : ''], ['', r.note],
+  ].filter(([, x]) => x);
+}
+function birthCard(p) {
+  const f = birthFacts(p);
+  if (!f.length) return p.isChild ? `<button class="chip" id="birthedit" style="margin-bottom:8px">+ Add ${esc(p.name)}’s baby record</button>` : '';
+  return `<div class="babycard"><div class="row"><span class="serif" style="font-size:21px;flex:1">The day ${esc(p.name)} was born</span><button class="link small" id="birthedit">Edit</button></div>
+    ${f.map(([k, x]) => `<p class="brow">${k ? `<span class="small muted">${k}</span>` : ''}<span>${esc(x)}</span></p>`).join('')}</div>`;
+}
+function birthPanel(p) {
+  const f = birthFacts(p); if (!f.length) return '';
+  return `<div class="birthpanel">${f.map(([k, x]) => `<p>${k ? `<span class="muted">${k}</span> ` : ''}${esc(x)}</p>`).join('')}</div>`;
+}
 function personSheet(p) {
   sheet(`<h2>${H(p ? 'Edit ' + p.name : 'Add a person')}</h2>
     <label class="field"><span>Name</span><input id="pn" value="${esc(p ? p.name : '')}" autocomplete="off"></label>
     <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum, Grandad"></label>
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
+    ${babyFields(p)}
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
@@ -1273,7 +1319,9 @@ function personSheet(p) {
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
-    rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; };
+    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; };
+    rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; showBaby(); };
+    ch.onchange = showBaby; showBaby(); bindBabyFields(el);
     const parents = new Set((p && p.parentIds) || []);
     el.querySelector('#ppar').onclick = (e) => { const c = e.target.closest('[data-par]'); if (!c) return; const on = !parents.has(c.dataset.par); on ? parents.add(c.dataset.par) : parents.delete(c.dataset.par); c.setAttribute('aria-pressed', on); };
     el.querySelector('[data-x]').onclick = close;
@@ -1281,6 +1329,7 @@ function personSheet(p) {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
       rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents];
+      if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       await DB.put('people', rec);
       if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
@@ -1313,6 +1362,7 @@ async function renderPerson(id) {
     <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
+    ${birthCard(p)}
     <div class="chips" style="margin-bottom:8px"><button class="chip" id="aschap">Add ${esc(p.name)} to a book as a chapter</button></div>
     ${voices.length ? `<p class="lbl">${esc(p.name)}’s voice</p><button class="card" id="hear" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;min-height:60px"><span class="vplay" aria-hidden="true">${playIcon(false)}</span><span style="flex:1"><span style="display:block">Listen to ${esc(p.name)}</span><span class="small muted">${voices.length} voice note${voices.length === 1 ? '' : 's'} where ${esc(p.name)} is speaking</span></span><span aria-hidden="true">→</span></button>` : ''}
     ${letters.length ? `<p class="lbl">Letters to ${esc(p.name)}</p>${letters.map(letterCard).join('')}` : ''}
@@ -1321,6 +1371,7 @@ async function renderPerson(id) {
   </main>${tabs('people')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
+  const bc = $app.querySelector('#birthedit'); bc && (bc.onclick = () => personSheet(p));
   const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
   $app.querySelector('#aschap').onclick = () => personToBookSheet(p);
   const hr = $app.querySelector('#hear'); hr && (hr.onclick = () => { voiceWho = p.id; go('#/journal/voice'); });

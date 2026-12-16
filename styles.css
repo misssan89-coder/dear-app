@@ -325,3 +325,19 @@ body[data-kids] .screen.full{padding-bottom:96px}
 .pv-h{font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;font-size:30px;margin:0 0 14px}
 .pv-edit{display:block;margin-top:14px}
 .pv-nav{max-width:420px;margin:8px auto 0}
+.babybox{border:1px solid var(--linen);border-radius:16px;padding:12px 14px;margin:8px 0 4px;background:var(--white)}
+.babybox .field .row span{display:flex;margin:0;color:var(--ink);font-size:14px;align-items:center}
+.babybox .field .row span[hidden]{display:none}
+.babybox .field .row span.small{display:inline;font-size:13px;color:var(--muted)}
+.babybox .field input[type=number]{width:72px;min-width:0;padding:0 10px}
+.babybox .field #bkg,.babybox .field #blen{width:88px}
+.seg.mini{flex:none;margin:0}
+.seg.mini button{min-height:36px;padding:0 10px;font-size:13px}
+.babycard{border:1px solid var(--linen);border-radius:16px;background:var(--white);padding:14px 16px;margin:0 0 12px}
+.brow{display:flex;gap:10px;margin:6px 0 0}
+.brow .small{width:58px;flex:none;padding-top:2px}
+.birthpanel{margin-top:18px;font-size:14px;line-height:1.5}
+.birthpanel p{margin:2px 0}
+.babybox .seg.mini button{white-space:nowrap;padding:0 9px}
+.babybox #wlb input{width:56px;padding:0 6px;text-align:center}
+.babybox #wlb,.babybox #wkg{flex:1 1 auto;min-width:0}
