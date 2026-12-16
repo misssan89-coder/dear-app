@@ -27,11 +27,22 @@ function speakerSheet(m, done) {
 const fmtSecs = (s) => s ? `${Math.floor(s / 60)}:${pad(Math.round(s) % 60)}` : '';
 
 // One shared player, so only one note plays at a time and "Play all" can go through a list.
-const VP = { audio: null, id: null, queue: [], onchange: null };
+const VP = { audio: null, id: null, queue: [], onchange: null, broken: new Set() };
+const BROKEN_MSG = 'This voice note can’t be played on this phone. The recording may have been cut off. You can delete it.';
+// Mark a recording that won't play, tell the person once, and go on to the next one in the queue.
+function vpBroken(id) {
+  if (!id) return;
+  const first = !VP.broken.has(id); VP.broken.add(id);
+  if (VP.id !== id) return; // already moved on (the error and the failed play() can both report it)
+  if (first) toast('One voice note can’t be played, so it was skipped. It’s marked “Can’t play” in Journal → Voice.');
+  const next = VP.queue.shift();
+  if (next) vpStart(next); else { VP.id = null; VP.onchange && VP.onchange(); }
+}
 function vpPlay(m, queue) {
   if (!VP.audio) {
     VP.audio = new Audio();
     VP.audio.addEventListener('ended', () => { const next = VP.queue.shift(); if (next) vpStart(next); else { VP.id = null; VP.onchange && VP.onchange(); } });
+    VP.audio.addEventListener('error', () => { if (VP.id && VP.audio.getAttribute('src')) vpBroken(VP.id); });
     VP.audio.addEventListener('timeupdate', () => VP.onchange && VP.onchange(true));
     VP.audio.addEventListener('loadedmetadata', async () => {
       const d = VP.audio.duration; if (!isFinite(d) || !VP.id) return;
@@ -44,8 +55,10 @@ function vpPlay(m, queue) {
   vpStart(m);
 }
 async function vpStart(m) {
-  VP.id = m.id; VP.audio.src = await mediaUrl(m);
-  try { await VP.audio.play(); } catch (_) {}
+  VP.id = m.id;
+  if (!m.blob || !m.blob.size) { vpBroken(m.id); return; }
+  VP.audio.src = await mediaUrl(m);
+  try { await VP.audio.play(); } catch (err) { if (err && err.name === 'NotSupportedError') vpBroken(m.id); }
   VP.onchange && VP.onchange();
 }
 function vpStop() { if (VP.audio) { VP.audio.pause(); } VP.id = null; VP.queue = []; VP.onchange = null; }
@@ -68,7 +81,7 @@ async function drawVoices() {
     const e = byEntry.get(m.entryId);
     const t = e.title || (e.body || '').split('\n')[0].slice(0, 60) || 'Voice note';
     return `<div class="vswipe" data-sw="${m.id}"><span class="vunder" aria-hidden="true">Delete</span><div class="vrow" data-v="${m.id}"><button class="vplay" data-play="${m.id}" aria-label="Play">${playIcon(false)}</button>
-      <span style="flex:1;min-width:0"><span class="t">${esc(t)}</span><span class="d">${fmtShort(e.date)}${m.seconds ? ' · ' + fmtSecs(m.seconds) : ''}</span><span class="vbar"><i></i></span></span>
+      <span style="flex:1;min-width:0"><span class="t">${esc(t)}</span><span class="d">${fmtShort(e.date)}${m.seconds ? ' · ' + fmtSecs(m.seconds) : ''}${isBroken(m) ? ' · <b class="vbad">Can’t play</b>' : ''}</span><span class="vbar"><i></i></span></span>
       <span class="vmore"><button class="link small" data-who="${m.id}" style="font-size:12px;min-height:32px">${esc(m.speakerId ? 'Change' : 'Who?')}</button><button class="link small" data-go="#/write/${m.entryId}" style="font-size:12px;min-height:32px">Memory</button><button class="sr" data-vdel="${m.id}">Delete this voice note</button></span></div></div>`;
   };
   body.innerHTML = `<p class="small muted" style="margin:12px 0 0">Swipe a voice note left to delete it.</p><div class="chips scrollx" id="vwho" style="margin-top:12px"><button class="chip" data-w="" aria-pressed="${!voiceWho}">Everyone · ${all.length}</button>${order.map(k => `<button class="chip" data-w="${k || '_none'}" aria-pressed="${voiceWho === (k || '_none')}">${esc(k === '' ? 'Not set' : (k === 'me' ? (S.name || 'Me') : speakerName(k)))} · ${groups.get(k).length}</button>`).join('')}</div>
@@ -79,7 +92,7 @@ async function drawVoices() {
   const refresh = (timeOnly) => {
     body.querySelectorAll('.vrow').forEach(r => {
       const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused;
-      if (!timeOnly) { r.classList.toggle('on', on); const b = r.querySelector('.vplay'); b.innerHTML = playIcon(playing); b.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
+      if (!timeOnly) { r.classList.toggle('on', on); const d = r.querySelector('.d'); if (VP.broken.has(r.dataset.v) && d && !d.querySelector('.vbad')) d.insertAdjacentHTML('beforeend', ' · <b class="vbad">Can’t play</b>'); const b = r.querySelector('.vplay'); b.innerHTML = playIcon(playing); b.setAttribute('aria-label', playing ? 'Pause' : 'Play'); }
       const bar = r.querySelector('.vbar i');
       bar.style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0';
     });
@@ -127,6 +140,7 @@ function swipeRows(root, sel, act) {
   root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
   root.addEventListener('click', (e) => { if (Date.now() - just < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
+function isBroken(m) { return !m.blob || !m.blob.size || VP.broken.has(m.id); }
 function playIcon(playing, size = 20) {
   return playing ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`
     : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 001.5.9l10-6.5a1 1 0 000-1.7l-10-6.5A1 1 0 008 5.5z"/></svg>`;

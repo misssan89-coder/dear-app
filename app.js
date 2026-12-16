@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.7';
+const VERSION = '0.4.8';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -107,6 +107,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEvt = null; const n = document.getElementById('installnote'); if (n) n.remove(); });
 document.addEventListener('click', async (e) => { if (!e.target.closest('#installbtn') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch (_) {} });
 const isAndroid = () => /Android/i.test(navigator.userAgent);
+const recStart = (rec) => /mp4/.test(rec.mimeType || '') ? rec.start() : rec.start(1000);
 const pickAudioType = () => ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 const isIOSSafari = () => isIOS() && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -683,7 +684,30 @@ function kidsCard() {
   return `<div class="kidcard"><button class="kidtop" data-go="#/kids"><span class="kidmic" aria-hidden="true">${icon('mic', 26)}</span><span style="flex:1"><span class="serif" style="font-size:24px;display:block;line-height:1.1">Kids mode</span><span class="small">Hand the phone over. They answer a question out loud, then play it back.</span></span></button>
     <div class="kidnames" role="group" aria-label="Whose turn is it?">${kids.map(p => `<button data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif">${esc(p.name)}</span></button>`).join('')}</div></div>`;
 }
-const KID_QS = ['What’s your favourite thing to do right now?', 'Who is your best friend, and why?', 'What do you want to be when you grow up?', 'What’s the funniest thing that happened this week?', 'What’s your favourite food?', 'If you had a superpower, what would it be?', 'What makes you feel happy?', 'What’s something you’re really good at?', 'Where would you love to go?', 'What’s your favourite story or film?', 'What do you love about your family?', 'What was the best part of today?', 'What scares you a little bit?', 'What would you like to learn?', 'Draw your house and who lives there.', 'Draw your favourite animal.'];
+// Each question has a version to say or write and a version to draw. `d: 1` opens on drawing first.
+const KID_QS = [
+  { q: 'What’s your favourite thing to do right now?', draw: 'Draw yourself doing your favourite thing.' },
+  { q: 'Who is your best friend, and why?', draw: 'Draw you and your best friend playing together.' },
+  { q: 'What do you want to be when you grow up?', draw: 'Draw yourself as a grown-up, doing your dream job.' },
+  { q: 'What’s the funniest thing that happened this week?', draw: 'Draw the funniest thing that happened this week.' },
+  { q: 'What’s your favourite food?', draw: 'Draw your favourite food on a big plate.' },
+  { q: 'If you had a superpower, what would it be?', draw: 'Draw yourself using your superpower.' },
+  { q: 'What makes you feel happy?', draw: 'Draw something that makes you happy.' },
+  { q: 'What’s something you’re really good at?', draw: 'Draw yourself doing something you’re really good at.' },
+  { q: 'Where would you love to go?', draw: 'Draw a place you would love to go.' },
+  { q: 'What’s your favourite story or film?', draw: 'Draw your favourite character from a story or film.' },
+  { q: 'What do you love about your family?', draw: 'Draw your whole family. Don’t forget the pets!' },
+  { q: 'What was the best part of today?', draw: 'Draw the best part of today.' },
+  { q: 'What scares you a little bit?', draw: 'Draw something a bit scary, then give it a silly hat.' },
+  { q: 'What would you like to learn?', draw: 'Draw yourself learning something new.' },
+  { q: 'Who lives in your house?', draw: 'Draw your house and who lives there.', d: 1 },
+  { q: 'What’s your favourite animal, and why?', draw: 'Draw your favourite animal.', d: 1 },
+  { q: 'What’s the weather like today?', draw: 'Draw what the sky looks like today.', d: 1 },
+  { q: 'If you had a pet monster, what would it be like?', draw: 'Draw a friendly monster and give it a name.', d: 1 },
+  { q: 'What would you like for your birthday?', draw: 'Draw your dream birthday cake.', d: 1 },
+  { q: 'What would you build if you could build anything?', draw: 'Draw something amazing you would build.', d: 1 },
+  { q: 'What’s your favourite toy?', draw: 'Draw your favourite toy.', d: 1 },
+];
 async function renderKids(arg) {
   document.body.dataset.kids = '1';
   const exit = `<button class="link small" id="gexit" style="font-size:13px">Grown-up exit</button>`;
@@ -724,13 +748,14 @@ async function renderKids(arg) {
   }
   const p = personById(arg); if (!p) return go('#/kids');
   const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).map(e => e.title));
-  const left = KID_QS.filter(q => !asked.has(q));
-  const qn = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
-  const draw = qn.startsWith('Draw');
+  const left = KID_QS.filter(k => !asked.has(k.q) && !asked.has(k.draw));
+  const kq = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
+  const draw = !!kq.d;
+  let qn = draw ? kq.draw : kq.q; // what the child sees, and the memory's title
   $app.innerHTML = `<main class="screen full" style="text-align:center">
     <div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Someone else</span></button>${exit}</div>
     <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
-    <h1 style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
+    <h1 id="kq" style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
     <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
     <button class="link" id="skipq" style="margin-top:10px">Another question</button>
@@ -743,34 +768,42 @@ async function renderKids(arg) {
     const ids = new Set(S.entries.map(e => e.id));
     const recs = (await DB.all('media')).filter(m => m.kind === 'voice' && m.speakerId === p.id && ids.has(m.entryId)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 6);
     const box = $app.querySelector('#krecs'); if (!box) return;
-    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${fmtShort(e.date)}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
+    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${fmtShort(e.date)}${isBroken(m) ? ' · <b class="vbad">Can’t play</b>' : ''}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
     const byId = new Map(recs.map(m => [m.id, m]));
-    VP.onchange = () => box.querySelectorAll('.vrow').forEach(r => { const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused; r.querySelector('.vplay').innerHTML = playIcon(playing); r.querySelector('.vbar i').style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0'; });
+    VP.onchange = () => box.querySelectorAll('.vrow').forEach(r => { const d = r.querySelector('.d'); if (VP.broken.has(r.dataset.v) && !d.querySelector('.vbad')) d.insertAdjacentHTML('beforeend', ' · <b class="vbad">Can’t play</b>'); const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused; r.querySelector('.vplay').innerHTML = playIcon(playing); r.querySelector('.vbar i').style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0'; });
     box.onclick = (e) => { const b = e.target.closest('[data-kplay]'); if (b) vpPlay(byId.get(b.dataset.kplay)); };
   };
   drawRecs();
   const area = $app.querySelector('#area');
-  const saveKid = async (body, blob, kind) => {
+  const saveKid = async (body, blob, kind, seconds) => {
     const book = S.books.find(b => b.personId === p.id);
     const e = { ...newEntry(), kind: 'kids', author: p.id, title: qn, body: body || '', bookIds: book ? [book.id] : [], peopleIds: [p.id] };
     await saveEntry(e);
-    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, speakerId: kind === 'voice' ? p.id : undefined, createdAt: new Date().toISOString() });
+    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, speakerId: kind === 'voice' ? p.id : undefined, seconds: seconds || undefined, createdAt: new Date().toISOString() });
     await load(); drawRecs();
     area.innerHTML = `<div class="card" style="padding:28px"><span class="serif" style="font-size:28px">Thank you, ${esc(p.name)}!</span><p class="muted">It’s saved in your book.</p><button class="btn" id="again">Next question</button></div>`;
     area.querySelector('#again').onclick = () => renderKids(p.id);
   };
   const voiceUI = () => {
     area.innerHTML = `<button class="btn" id="kr" style="width:160px;height:160px;border-radius:80px;font-size:18px;flex-direction:column">${icon('mic', 40)}<span>Tap to talk</span></button>`;
-    let rec = null, chunks = [], stream;
+    let rec = null, chunks = [], stream, busy = false, started = 0;
     area.querySelector('#kr').onclick = async () => {
       const b = area.querySelector('#kr');
-      if (rec) { rec.stop(); return; }
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { toast('Ask a grown-up to allow the microphone.'); return; }
+      if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+      if (busy) return; busy = true; // a quick second tap must not start two recorders
+      if (!navigator.mediaDevices || !window.MediaRecorder) { busy = false; toast('Voice notes aren’t supported in this browser.'); return; }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { busy = false; toast('Ask a grown-up to allow the microphone.'); return; }
       const type = pickAudioType();
       rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined); chunks = [];
       rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
-      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); saveKid('', new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' }), 'voice'); };
-      rec.start(1000); b.style.background = '#8A3B2E'; b.innerHTML = `${icon('stop', 40)}<span>Tap when done</span>`;
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
+        const secs = Math.round((Date.now() - started) / 1000);
+        if (!blob.size || secs < 1) { rec = null; busy = false; toast('That one didn’t record. Try again and talk a little longer.'); voiceUI(); return; }
+        saveKid('', blob, 'voice', secs);
+      };
+      started = Date.now(); recStart(rec); b.style.background = '#8A3B2E'; b.innerHTML = `${icon('stop', 40)}<span>Tap when done</span>`;
     };
   };
   const drawUI = () => {
@@ -793,7 +826,9 @@ async function renderKids(arg) {
     area.querySelector('#ksave').onclick = () => { const v = area.querySelector('#kt').value.trim(); if (v) saveKid(v); };
     area.querySelector('#kt').focus();
   };
-  $app.querySelector('#mVoice').onclick = voiceUI; $app.querySelector('#mDraw').onclick = drawUI; $app.querySelector('#mType').onclick = typeUI;
+  // Drawing gets a drawing prompt; talking and writing get the question.
+  const ask = (t) => { qn = t; $app.querySelector('#kq').textContent = t; };
+  $app.querySelector('#mVoice').onclick = () => { ask(kq.q); voiceUI(); }; $app.querySelector('#mDraw').onclick = () => { ask(kq.draw); drawUI(); }; $app.querySelector('#mType').onclick = () => { ask(kq.q); typeUI(); };
   $app.querySelector('#skipq').onclick = () => renderKids(p.id);
   draw ? drawUI() : voiceUI();
 }
@@ -938,7 +973,9 @@ async function drawMedia() {
       <button class="spk" data-spk="${m.id}">Speaking: <b>${esc(m.speakerId ? speakerName(m.speakerId).replace(' (you)', '') : 'who?')}</b> <span aria-hidden="true">›</span></button></div>`).join('')}`;
   for (const m of writer.media) {
     const u = await mediaUrl(m);
-    const el = box.querySelector(`[data-media="${m.id}"],[data-audio="${m.id}"]`); if (el) el.src = u;
+    const el = box.querySelector(`[data-media="${m.id}"],[data-audio="${m.id}"]`); if (!el) continue;
+    if (el.tagName === 'AUDIO') el.onerror = () => { if (el.closest('.voice') && !el.closest('.voice').querySelector('.vbroken')) el.closest('.voice').insertAdjacentHTML('beforeend', `<p class="small vbroken">${esc(BROKEN_MSG)}</p>`); };
+    el.src = u;
   }
   const removeOne = async (id) => { await DB.del('media', id); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
   box.onclick = async (ev) => {
@@ -968,11 +1005,11 @@ async function toggleRecording() {
     const w = writer; if (!w) return; w.rec = null;
     btn.classList.remove('rec'); btn.innerHTML = `${icon('mic', 18)} Voice`;
     const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
-    if (!blob.size) return;
+    if (!blob.size) { toast('Nothing was recorded. Please try again.'); return; }
     const m = { id: uid(), entryId: w.e.id, kind: 'voice', blob, mime: blob.type, seconds: Math.round((Date.now() - started) / 1000), speakerId: 'me', createdAt: new Date().toISOString() };
     w.media.push(m); await ensureSaved(); await DB.put('media', m); drawMedia(); markSaved();
   };
-  rec.start(1000); writer.rec = rec;
+  recStart(rec); writer.rec = rec;
   btn.classList.add('rec');
   const tick = () => { const s = Math.round((Date.now() - started) / 1000); btn.innerHTML = `${icon('stop', 18)} Stop · ${Math.floor(s / 60)}:${pad(s % 60)}`; };
   tick(); writer.recTick = setInterval(tick, 1000);
