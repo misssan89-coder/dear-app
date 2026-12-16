@@ -67,11 +67,11 @@ async function drawVoices() {
   const row = (m) => {
     const e = byEntry.get(m.entryId);
     const t = e.title || (e.body || '').split('\n')[0].slice(0, 60) || 'Voice note';
-    return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-play="${m.id}" aria-label="Play">${playIcon(false)}</button>
+    return `<div class="vswipe" data-sw="${m.id}"><span class="vunder" aria-hidden="true">Delete</span><div class="vrow" data-v="${m.id}"><button class="vplay" data-play="${m.id}" aria-label="Play">${playIcon(false)}</button>
       <span style="flex:1;min-width:0"><span class="t">${esc(t)}</span><span class="d">${fmtShort(e.date)}${m.seconds ? ' · ' + fmtSecs(m.seconds) : ''}</span><span class="vbar"><i></i></span></span>
-      <span class="vmore"><button class="link small" data-who="${m.id}" style="font-size:12px;min-height:32px">${esc(m.speakerId ? 'Change' : 'Who?')}</button><button class="link small" data-go="#/write/${m.entryId}" style="font-size:12px;min-height:32px">Memory</button></span></div>`;
+      <span class="vmore"><button class="link small" data-who="${m.id}" style="font-size:12px;min-height:32px">${esc(m.speakerId ? 'Change' : 'Who?')}</button><button class="link small" data-go="#/write/${m.entryId}" style="font-size:12px;min-height:32px">Memory</button><button class="sr" data-vdel="${m.id}">Delete this voice note</button></span></div></div>`;
   };
-  body.innerHTML = `<div class="chips scrollx" id="vwho" style="margin-top:12px"><button class="chip" data-w="" aria-pressed="${!voiceWho}">Everyone · ${all.length}</button>${order.map(k => `<button class="chip" data-w="${k || '_none'}" aria-pressed="${voiceWho === (k || '_none')}">${esc(k === '' ? 'Not set' : (k === 'me' ? (S.name || 'Me') : speakerName(k)))} · ${groups.get(k).length}</button>`).join('')}</div>
+  body.innerHTML = `<p class="small muted" style="margin:12px 0 0">Swipe a voice note left to delete it.</p><div class="chips scrollx" id="vwho" style="margin-top:12px"><button class="chip" data-w="" aria-pressed="${!voiceWho}">Everyone · ${all.length}</button>${order.map(k => `<button class="chip" data-w="${k || '_none'}" aria-pressed="${voiceWho === (k || '_none')}">${esc(k === '' ? 'Not set' : (k === 'me' ? (S.name || 'Me') : speakerName(k)))} · ${groups.get(k).length}</button>`).join('')}</div>
     ${shown.map(k => `<section class="vgroup"><div class="row" style="margin:22px 0 8px"><span style="flex:1"><span class="serif" style="font-size:22px">${esc(speakerName(k))}</span><span class="small muted" style="display:block">${groups.get(k).length} voice note${groups.get(k).length === 1 ? '' : 's'}${k === '' ? ' · tap “Who?” to say who is speaking' : ''}</span></span>
       <button class="btn ghost" data-all="${k || '_none'}" style="flex:none;min-height:40px;padding:0 16px">${playIcon(false, 16)} Play all</button></div>
       ${groups.get(k).map(row).join('')}</section>`).join('')}`;
@@ -92,7 +92,40 @@ async function drawVoices() {
     const a = e.target.closest('[data-all]');
     if (a) { const list = groups.get(keyFor(a.dataset.all)).slice(); const first = list.shift(); VP.id = null; vpPlay(first, list); return; }
     const s = e.target.closest('[data-who]'); if (s) speakerSheet(byId.get(s.dataset.who), () => { load().then(drawVoices); });
+    const dl = e.target.closest('[data-vdel]'); if (dl) deleteVoice(dl.dataset.vdel);
   };
+  // Swipe a voice note left to delete it (after a check, as this can't be undone).
+  swipeRows(body, '[data-sw]', (row, snapBack) => deleteVoice(row.dataset.sw, snapBack));
+}
+async function deleteVoice(id, snapBack) {
+  if (!(await confirmSheet('Delete this voice note?', 'It will be removed from its memory and from this phone. The words you wrote stay. This can’t be undone.', 'Delete', true))) { snapBack && snapBack(); return; }
+  if (VP.id === id) vpStop();
+  await deletePhotos([id]); // removes any media, and a memory left with nothing in it
+  toast('Voice note deleted'); drawVoices();
+}
+
+// Swipe-left on rows: past a third of the width it calls act(row, snapBack). Up and down still scroll.
+function swipeRows(root, sel, act) {
+  if (root.dataset.swipe === sel) return; // already listening on this element
+  root.dataset.swipe = sel;
+  let sw = null, just = 0;
+  root.addEventListener('pointerdown', (e) => { const row = e.target.closest(sel); if (!row || e.target.closest('[data-play],[data-all]')) return; sw = { row, card: row.lastElementChild, x: e.clientX, y: e.clientY, dx: 0, on: false }; });
+  root.addEventListener('pointermove', (e) => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; } if (Math.abs(dx) > 12) { sw.on = true; try { sw.row.setPointerCapture(e.pointerId); } catch (_) {} } else return; }
+    sw.dx = Math.min(0, dx); sw.card.style.transition = 'none'; sw.card.style.transform = `translateX(${sw.dx}px)`;
+    sw.row.classList.toggle('armed', sw.dx < -sw.row.offsetWidth * 0.3);
+  });
+  const end = () => {
+    if (!sw) return; const s0 = sw; sw = null; if (!s0.on) return;
+    just = Date.now();
+    const back = () => { s0.card.style.transition = 'transform .2s ease'; s0.card.style.transform = ''; s0.row.classList.remove('armed'); };
+    if (s0.dx < -s0.row.offsetWidth * 0.3) { s0.card.style.transition = 'transform .2s ease'; s0.card.style.transform = 'translateX(-40%)'; act(s0.row, back); }
+    else back();
+  };
+  root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
+  root.addEventListener('click', (e) => { if (Date.now() - just < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 function playIcon(playing, size = 20) {
   return playing ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`
