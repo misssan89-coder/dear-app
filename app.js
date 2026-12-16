@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -107,6 +107,7 @@ window.addEventListener('appinstalled', () => { installEvt = null; const n = doc
 document.addEventListener('click', async (e) => { if (!e.target.closest('#installbtn') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch (_) {} });
 const isAndroid = () => /Android/i.test(navigator.userAgent);
 const pickAudioType = () => ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+const isIOSSafari = () => isIOS() && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 async function mediaUrl(m) {
@@ -314,7 +315,7 @@ function renderHome() {
     ${header('')}
     <p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
     <h1 style="margin:2px 0 18px">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1>
-    ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? 'In Safari, tap the Share button, then “Add to Home Screen”.' : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
+    ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
     ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
