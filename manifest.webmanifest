@@ -2,9 +2,13 @@
   "name": "dear;",
   "short_name": "Dear;",
   "description": "For everything you hold dear. A private family journal that stays on your phone.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
+  "lang": "en-GB",
+  "categories": ["lifestyle"],
   "background_color": "#F8F6F1",
   "theme_color": "#F8F6F1",
   "icons": [

@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -101,6 +101,12 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; const b = document.getElementById('installbtn'); if (b) b.hidden = false; });
+window.addEventListener('appinstalled', () => { installEvt = null; const n = document.getElementById('installnote'); if (n) n.remove(); });
+document.addEventListener('click', async (e) => { if (!e.target.closest('#installbtn') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch (_) {} });
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+const pickAudioType = () => ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 async function mediaUrl(m) {
@@ -281,7 +287,7 @@ function renderWelcome(step) {
       <div class="wm" style="font-size:52px;margin-left:-3px">dea<span class="it" style="letter-spacing:0">r</span>;</div>
       <div class="serif" style="font-size:24px;margin-top:8px">For everything you hold dear.</div>
       <label class="field" style="margin-top:40px"><span>What should we call you?</span><input id="nm" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your first name"></label>
-      <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only, not online. Use Settings → Export everything now and then to keep a copy.</div>
+      <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only (iPhone or Android), not online. Use Settings → Export everything now and then to keep a copy.</div>
     </div>
     <button class="btn block" id="next" style="margin-top:24px">Continue</button>
     <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup</button><input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
@@ -308,7 +314,7 @@ function renderHome() {
     ${header('')}
     <p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
     <h1 style="margin:2px 0 18px">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1>
-    ${needsInstall ? `<div class="note" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? 'In Safari, tap the Share button, then “Add to Home Screen”.' : 'Use your browser menu, then “Add to Home Screen” or “Install”.'} Then open it from there. Memories written in the browser tab stay in the browser, and Safari can clear them if you don’t visit for a while.</div>` : ''}
+    ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? 'In Safari, tap the Share button, then “Add to Home Screen”.' : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
     ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
@@ -667,10 +673,10 @@ async function renderKids(arg) {
       const b = area.querySelector('#kr');
       if (rec) { rec.stop(); return; }
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { toast('Ask a grown-up to allow the microphone.'); return; }
-      const type = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
-      rec = new MediaRecorder(stream, { mimeType: type }); chunks = [];
+      const type = pickAudioType();
+      rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined); chunks = [];
       rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
-      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); saveKid('', new Blob(chunks, { type }), 'voice'); };
+      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); saveKid('', new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' }), 'voice'); };
       rec.start(1000); b.style.background = '#8A3B2E'; b.innerHTML = `${icon('stop', 40)}<span>Tap when done</span>`;
     };
   };
@@ -747,7 +753,7 @@ async function renderPrint(id) {
     const rest = list.filter(e => !b.chapters.includes((e.chapters || {})[b.id]));
     for (const e of rest) html += `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div></article>`;
   }
-  $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files to keep the PDF.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
+  $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
     <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
   $app.querySelector('#pr').onclick = () => window.print();
 }
@@ -862,7 +868,7 @@ async function toggleRecording() {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch (_) { toast('dear; needs microphone permission to record. You can allow it in Settings.'); return; }
-  const type = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+  const type = pickAudioType();
   const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
   const chunks = []; const started = Date.now();
   rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
@@ -1090,7 +1096,7 @@ function renderPerson(id) {
 }
 
 // ---------- settings, export, restore ----------
-const extFor = (mime, kind) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/aac': 'aac' }[(mime || '').split(';')[0]] || (kind === 'voice' ? 'm4a' : 'jpg'));
+const extFor = (mime, kind) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/aac': 'aac' }[(mime || '').split(';')[0]] || (kind === 'voice' ? 'm4a' : 'jpg'));
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'memory';
 
 async function makeExportZip({ entries, books, people, media, name, meta }) {
@@ -1200,7 +1206,7 @@ async function importDayOne(file) {
         for (const [kind, folder, x, ext] of att) {
           const path = x.md5 && find(folder, x.md5, ext);
           if (!path) { nMissing++; continue; }
-          const mime = kind === 'photo' ? ({ jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', heic: 'image/heic', gif: 'image/gif' }[ext] || 'image/jpeg') : ({ m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg' }[ext] || 'audio/mp4');
+          const mime = kind === 'photo' ? ({ jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', heic: 'image/heic', gif: 'image/gif', webp: 'image/webp' }[ext] || 'image/jpeg') : ({ m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg', webm: 'audio/webm', ogg: 'audio/ogg' }[ext] || 'audio/mp4');
           await DB.put('media', { id: 'dayone-' + (x.identifier || x.md5), entryId: e.id, kind, blob: new Blob([z.get(path)], { type: mime }), mime, createdAt: when.toISOString() });
           nM++;
         }
@@ -1249,7 +1255,7 @@ async function renderSettings() {
     <p class="small muted" style="margin:6px 0 0">In Day One: Settings → Import/Export → Export → JSON. Choose the .zip here. Each Day One journal becomes a book, tags that match people are linked, and photos and audio come too. Importing again updates rather than duplicates.</p>
     <p class="lbl">About this trial</p>
     <div class="card small">
-      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: ordering printed books, automatic backups, Face ID, and AI prompts and summaries (those need the iPhone app).</p>
+      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: ordering printed books, automatic backups, Face ID, and AI prompts and summaries (those need the full app).</p>
       <p class="muted" style="margin:0">Fonts are built in, so dear; works offline and never contacts Google.</p>
     </div>
     <p class="lbl">Start again</p>
