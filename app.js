@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -148,6 +148,7 @@ async function load() {
   S.goals = await DB.getMeta('goals', []);
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
+  S.hiddenLately = await DB.getMeta('hiddenLately', []);
 }
 
 async function saveEntry(e) {
@@ -308,7 +309,9 @@ function renderHome() {
   const t = today();
   const md = t.slice(5);
   const onThisDay = S.entries.filter(e => e.date.slice(5) === md && e.date < t.slice(0, 4));
-  const lately = S.entries.slice(0, 5);
+  const hiddenSet = new Set(S.hiddenLately || []);
+  const lately = S.entries.filter(e => !hiddenSet.has(e.id)).slice(0, 5);
+  const nHidden = S.entries.filter(e => hiddenSet.has(e.id)).length;
   const prompt = PROMPTS[Math.floor(Date.now() / 86400000) % PROMPTS.length];
   const bdays = S.people.filter(p => p.birthday && p.birthday.slice(5) === md);
   const needsInstall = !isStandalone();
@@ -332,11 +335,22 @@ function renderHome() {
     ${openLettersCard()}
     ${onThisDay.length ? `<p class="lbl">On this day</p>${onThisDay.map(entryCard).join('')}` : ''}
     <p class="lbl">Lately</p>
-    ${lately.length ? lately.map(entryCard).join('') : `<div class="empty">${beaver('rest')}<span class="serif">Nothing here yet.</span>Your first memory will show up here.</div>`}
+    <div id="lately">${lately.length ? lately.map(e => `<div class="lrow">${entryCard(e)}<button class="lhide" data-hide="${e.id}" aria-label="Hide from Lately">×</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
+    ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
     ${exportOld ? `<p class="small muted" style="margin-top:16px">Last copy exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. <button class="link small" data-go="#/settings" style="font-size:13px;min-height:32px">Export</button></p>` : ''}
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>${tabs('home')}`;
   hydrateThumbs();
+  // Hiding only tidies the Lately list. The memory stays in Journal, books and everywhere else.
+  $app.querySelector('#lately').onclick = async (ev) => {
+    const b = ev.target.closest('[data-hide]'); if (!b) return;
+    ev.stopPropagation();
+    S.hiddenLately = [...new Set([...(S.hiddenLately || []), b.dataset.hide])];
+    await DB.setMeta('hiddenLately', S.hiddenLately); renderHome();
+    toast('Hidden from Lately. It’s still in your Journal.');
+  };
+  const uh = $app.querySelector('#unhide');
+  uh && (uh.onclick = async () => { S.hiddenLately = []; await DB.setMeta('hiddenLately', []); renderHome(); });
   $app.querySelector('#qphoto').onchange = async (ev) => {
     const files = [...ev.target.files]; if (!files.length) return;
     const e = newEntry();
@@ -1159,7 +1173,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }

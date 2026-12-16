@@ -239,3 +239,8 @@ body:has(.actionbar) .toast{bottom:calc(var(--safe-bottom) + 140px)}
 .actionbar .btn.danger:not(:disabled){background:#8A3B2E;border-color:#8A3B2E;color:#fff}
 .actionbar .btn:disabled{opacity:1;background:var(--note);border-color:var(--linen);color:var(--muted)}
 #treehost>.row{padding-right:68px}
+.lrow{position:relative}
+.lrow+.lrow{margin-top:8px}
+.lrow .entry{padding-right:48px}
+.lhide{position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:20px;border:0;background:none;color:var(--hint);font-size:20px;line-height:1}
+.lhide:active{background:var(--note)}
