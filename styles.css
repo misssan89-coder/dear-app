@@ -138,3 +138,4 @@ h3{font-size:17px}
 .bar{height:6px;border-radius:3px;background:var(--linen);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ink)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rcode{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;letter-spacing:.06em;line-height:1.6;word-break:break-word;color:var(--ink)}

@@ -1,7 +1,7 @@
-// Keeps dear; working offline. Your memories are not stored here; they live in IndexedDB.
-const CACHE = 'dear-shell-v1';
+// Keeps dear; working offline. Your memories are not stored here; they live in IndexedDB, encrypted.
+const CACHE = 'dear-shell-v2';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'db.js', 'zip.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'vault.js', 'db.js', 'zip.js', 'app.js', 'manifest.webmanifest',
   'fonts/Inter-Light.woff2', 'fonts/Inter-Regular.woff2', 'fonts/Inter-Medium.woff2', 'fonts/InstrumentSerif-Italic.ttf',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
 ];
