@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -229,6 +229,8 @@ async function hydrateThumbs(root = $app) {
 }
 
 // ---------- welcome ----------
+const beaver = (pose, size = 72) => `<img class="beaver" src="img/beaver-${pose}.svg" width="${size}" height="${Math.round(size * 0.8)}" alt="" aria-hidden="true">`;
+
 function renderWelcome(step) {
   if (step === '2') {
     $app.innerHTML = `<main class="screen full">
@@ -275,6 +277,7 @@ function renderWelcome(step) {
   }
   $app.innerHTML = `<main class="screen full" style="display:flex;flex-direction:column;min-height:100dvh">
     <div style="flex:1;display:flex;flex-direction:column;justify-content:center">
+      <div style="margin-left:-6px">${beaver('wave', 88).replace('class="beaver"','class="beaver" style="margin:0 0 12px"')}</div>
       <div class="wm" style="font-size:52px;margin-left:-3px">dea<span class="it" style="letter-spacing:0">r</span>;</div>
       <div class="serif" style="font-size:24px;margin-top:8px">For everything you hold dear.</div>
       <label class="field" style="margin-top:40px"><span>What should we call you?</span><input id="nm" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your first name"></label>
@@ -320,7 +323,7 @@ function renderHome() {
     ${openLettersCard()}
     ${onThisDay.length ? `<p class="lbl">On this day</p>${onThisDay.map(entryCard).join('')}` : ''}
     <p class="lbl">Lately</p>
-    ${lately.length ? lately.map(entryCard).join('') : `<div class="empty"><span class="serif">Nothing here yet.</span>Your first memory will show up here.</div>`}
+    ${lately.length ? lately.map(entryCard).join('') : `<div class="empty">${beaver('rest')}<span class="serif">Nothing here yet.</span>Your first memory will show up here.</div>`}
     ${exportOld ? `<p class="small muted" style="margin-top:16px">Last copy exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. <button class="link small" data-go="#/settings" style="font-size:13px;min-height:32px">Export</button></p>` : ''}
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>${tabs('home')}`;
@@ -361,7 +364,7 @@ function drawEntries() {
   const draw = () => {
     const q = calState.q.trim().toLowerCase();
     const list = q ? S.entries.filter(e => [e.title, e.body, fmtLong(e.date), ...(e.bookIds || []).map(id => bookById(id)?.name), ...(e.peopleIds || []).map(id => personById(id)?.name)].join(' ').toLowerCase().includes(q)) : S.entries;
-    if (!list.length) { body.querySelector('#list').innerHTML = `<div class="empty"><span class="serif">${q ? 'Nothing found.' : 'Nothing here yet.'}</span>${q ? 'Try another word.' : 'Tap + to write your first memory.'}</div>`; return; }
+    if (!list.length) { body.querySelector('#list').innerHTML = `<div class="empty">${beaver('rest')}<span class="serif">${q ? 'Nothing found.' : 'Nothing here yet.'}</span>${q ? 'Try another word.' : 'Tap + to write your first memory.'}</div>`; return; }
     let html = '', cur = '';
     for (const e of list) {
       const k = e.date.slice(0, 7);
@@ -530,7 +533,7 @@ function renderLetters() {
   $app.innerHTML = `<main class="screen">
     ${header('Letters', { back: 'Back' })}
     <p class="muted">Letters stay sealed until the day you choose. Not even the app shows them before then.</p>
-    ${S.letters.map(letterCard).join('') || '<div class="empty"><span class="serif">No letters yet.</span>Write one to a child, to someone you love, or to future you.</div>'}
+    ${S.letters.map(letterCard).join('') || `<div class="empty">${beaver('letter')}<span class="serif">No letters yet.</span>Write one to a child, to someone you love, or to future you.</div>`}
     <button class="btn block" style="margin-top:14px" data-go="#/letter/new">Write a letter</button>
   </main>${tabs('people')}`;
 }
@@ -550,7 +553,7 @@ async function renderLetter(arg) {
   if (l.sealed) {
     if (!isOpen(l)) {
       $app.innerHTML = `<main class="screen">${header('', { back: 'Back' })}
-        <div class="empty" style="padding-top:60px"><span style="font-size:44px" aria-hidden="true">✉︎</span><span class="serif" style="font-size:26px">dear; ${esc(letterTo(l))}</span>
+        <div class="empty" style="padding-top:60px">${beaver('letter', 88)}<span class="serif" style="font-size:26px">dear; ${esc(letterTo(l))}</span>
         <p>Sealed on ${fmtLong(l.date)}.<br>It opens on ${fmtLong(l.openOn)}.</p></div>
         <button class="link" id="unseal" style="display:block;margin:0 auto;color:#8A3B2E">Unseal it now to edit</button>
       </main>`;
@@ -628,7 +631,7 @@ async function renderKids(arg) {
     const kids = children();
     $app.innerHTML = `<main class="screen full" style="text-align:center">
       <div class="top"><span>${wordmark()}</span>${exit}</div>
-      <h1 style="margin:40px 0 24px">${H('Whose turn is it?')}</h1>
+      <div style="margin-top:28px">${beaver('voice', 80)}</div><h1 style="margin:8px 0 24px">${H('Whose turn is it?')}</h1>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => `<button class="card" style="min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px" data-go="#/kids/${p.id}"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span></button>`).join('')}</div>
     </main>`;
     bindExit(); return;
@@ -719,7 +722,7 @@ async function drawPhotos() {
   const media = (await DB.all('media')).filter(m => m.kind === 'photo');
   const byEntry = new Map(S.entries.map(e => [e.id, e]));
   const items = media.filter(m => byEntry.has(m.entryId)).sort((a, b) => byEntry.get(b.entryId).date.localeCompare(byEntry.get(a.entryId).date));
-  body.innerHTML = items.length ? `<div class="media" style="margin-top:14px">${items.map(m => `<button class="ph" style="border:0;padding:0" data-go="#/write/${m.entryId}" aria-label="Photo from ${fmtShort(byEntry.get(m.entryId).date)}"><img data-media="${m.id}" alt=""></button>`).join('')}</div>` : `<div class="empty"><span class="serif">No photos yet.</span>Add photos to any memory and they’ll gather here.</div>`;
+  body.innerHTML = items.length ? `<div class="media" style="margin-top:14px">${items.map(m => `<button class="ph" style="border:0;padding:0" data-go="#/write/${m.entryId}" aria-label="Photo from ${fmtShort(byEntry.get(m.entryId).date)}"><img data-media="${m.id}" alt=""></button>`).join('')}</div>` : `<div class="empty">${beaver('photo')}<span class="serif">No photos yet.</span>Add photos to any memory and they’ll gather here.</div>`;
   hydrateThumbs(body);
 }
 
@@ -744,7 +747,7 @@ async function renderPrint(id) {
     const rest = list.filter(e => !b.chapters.includes((e.chapters || {})[b.id]));
     for (const e of rest) html += `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div></article>`;
   }
-  $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files to keep the PDF.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
+  $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files to keep the PDF.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
     <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
   $app.querySelector('#pr').onclick = () => window.print();
 }
@@ -980,7 +983,7 @@ function renderBook(id) {
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
     <div class="row" style="margin:16px 0"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
-    ${list.length || (b.chapters && b.chapters.length) ? body : `<div class="empty"><span class="serif">An empty book.</span>Write a memory, or add one from your journal by ticking this book.</div>`}
+    ${list.length || (b.chapters && b.chapters.length) ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write a memory, or add one from your journal by ticking this book.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => bookSheet(b);
@@ -1016,7 +1019,7 @@ function renderPeople(arg) {
       const ps = S.people.filter(p => groupOf(p) === g);
       return ps.length ? `<p class="lbl" style="text-align:center">${g}</p><div class="chips" style="justify-content:center">${ps.map(p => `<button class="chip" data-go="#/person/${p.id}"><span class="serif">${esc(p.name)}</span></button>`).join('')}</div>` : '';
     }).join('') + `<p class="small muted" style="text-align:center;margin-top:18px">Placed by “who they are to you”. Edit a person to move them.</p>`;
-  } else list = S.people.map(personRow).join('') || `<div class="empty"><span class="serif">No one here yet.</span>Add the people you write about.</div>`;
+  } else list = S.people.map(personRow).join('') || `<div class="empty">${beaver('wave')}<span class="serif">No one here yet.</span>Add the people you write about.</div>`;
   $app.innerHTML = `<main class="screen">
     ${header('Your people')}
     ${S.teen ? '' : `<div class="seg" role="group" aria-label="View" style="margin-top:12px"><button aria-pressed="${peopleView === 'list'}" data-v="list">List</button><button aria-pressed="${peopleView === 'tree'}" data-v="tree">Family tree</button></div>`}
