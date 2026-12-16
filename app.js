@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.13';
+const VERSION = '0.4.14';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -791,7 +791,7 @@ async function renderKids(arg) {
       <div style="margin-top:28px">${beaver('voice', 80)}</div><h1 style="margin:8px 0 24px">${H('Whose turn is it?')}</h1>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => { const n = theirs(p.id).length; return `<div class="kidtile"><button class="card" style="width:100%;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px" data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span><span class="small muted">${n ? n + ' recording' + (n === 1 ? '' : 's') : 'No recordings yet'}</span></button>
         <button class="kspeak" data-speak="${p.id}" aria-label="Listen to ${esc(p.name)}" ${n ? '' : 'disabled'}>${speakerIcon(false)}</button></div>`; }).join('')}</div>
-    <button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">🖍 Drawing collection</button>
+    <button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">🖍 Drawings &amp; photos</button>
     </main>`;
     bindExit();
     const refresh = () => $app.querySelectorAll('[data-speak]').forEach(b => { const on = VP.id && theirs(b.dataset.speak).some(m => m.id === VP.id) && VP.audio && !VP.audio.paused; b.innerHTML = speakerIcon(on); b.classList.toggle('on', !!on); });
@@ -808,14 +808,14 @@ async function renderKids(arg) {
   if (arg === '_art') {
     const kids = children(); let who = '';
     $app.innerHTML = `<main class="screen full"><div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Back</span></button>${exit}</div>
-      <h1 style="margin:10px 0 6px;text-align:center">${H('Drawing collection')}</h1><p class="small muted" style="text-align:center;margin:0">Tap a drawing to see it big or give it a name.</p>
+      <h1 style="margin:10px 0 6px;text-align:center">${H('Drawings & photos')}</h1><p class="small muted" style="text-align:center;margin:0">Tap one to see it big or give it a name.</p>
       <div class="chips scrollx" id="artwho" style="margin:14px 0 4px"></div><div id="artbody"></div></main>`;
     bindExit();
     const drawArt = async () => {
       const all = await kidArt(), body = $app.querySelector('#artbody');
       $app.querySelector('#artwho').innerHTML = `<button class="chip" data-w="" aria-pressed="${!who}">Everyone · ${all.length}</button>` + kids.map(c => `<button class="chip" data-w="${c.id}" aria-pressed="${who === c.id}">${esc(c.name)} · ${all.filter(x => x.e.author === c.id).length}</button>`).join('');
       const groups = kids.filter(c => !who || c.id === who).map(c => [c, all.filter(x => x.e.author === c.id)]).filter(([, l]) => l.length);
-      body.innerHTML = groups.length ? groups.map(([c, l]) => `<p class="serif" style="font-size:22px;margin:20px 0 8px">${esc(c.name)}’s drawings</p>${artGrid(l)}`).join('') : `<div class="empty">${beaver('voice')}<span class="serif">No drawings yet.</span>Pick a name, then tap “Draw it”.</div>`;
+      body.innerHTML = groups.length ? groups.map(([c, l]) => `<p class="serif" style="font-size:22px;margin:20px 0 8px">${esc(c.name)}’s drawings &amp; photos</p>${artGrid(l)}`).join('') : `<div class="empty">${beaver('voice')}<span class="serif">No drawings or photos yet.</span>Pick a name, then tap “Draw it” or “Photo it”.</div>`;
       await bindArt(body, all, drawArt);
     };
     $app.querySelector('#artwho').onclick = (e) => { const c = e.target.closest('[data-w]'); if (c) { who = c.dataset.w; drawArt(); } };
@@ -837,8 +837,8 @@ async function renderKids(arg) {
     <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
     <h1 id="kq" style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
-    <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
-    <div class="row" style="justify-content:center;gap:18px;margin-top:10px"><button class="link" id="skipq">Another question</button><button class="link" id="ownq">${icon('plus', 16)} Ask my own question</button></div>
+    <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button><button class="btn ghost" id="mPhoto">${icon('photo', 20)} Photo it</button></div>
+    <div class="row" style="justify-content:center;gap:18px;margin-top:10px"><button class="link" id="skipq">Another question</button><button class="link" id="ownq">${icon('plus', 16)} My own question</button></div>
     <div id="krecs" style="text-align:left"></div>
     <div id="kart" style="text-align:left"></div>
   </main>
@@ -858,7 +858,7 @@ async function renderKids(arg) {
   // Their own drawings, to look at and name.
   const drawArtOwn = async () => {
     const list = await kidArt(p.id), box = $app.querySelector('#kart'); if (!box) return;
-    box.innerHTML = list.length ? `<div class="row" style="margin:22px 0 8px"><p class="lbl" style="flex:1;margin:0">${esc(p.name)}’s drawings · ${list.length}</p><button class="link small" data-go="#/kids/_art">See all</button></div>${artGrid(list.slice(0, 6))}` : '';
+    box.innerHTML = list.length ? `<div class="row" style="margin:22px 0 8px"><p class="lbl" style="flex:1;margin:0">${esc(p.name)}’s drawings &amp; photos · ${list.length}</p><button class="link small" data-go="#/kids/_art">See all</button></div>${artGrid(list.slice(0, 6))}` : '';
     await bindArt(box, list, drawArtOwn);
   };
   drawArtOwn();
@@ -919,6 +919,22 @@ async function renderKids(arg) {
     area.querySelector('#clr').onclick = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 900); drew = false; };
     area.querySelector('#dsave').onclick = () => { if (!drew) return; const nm = area.querySelector('#dname').value.trim(); cv.toBlob(b => saveKid('', b, 'photo', 0, nm), 'image/png'); };
   };
+  // Camera: a photo of the child, or of a drawing or something they made on paper.
+  const photoUI = () => {
+    let file = null;
+    area.innerHTML = `<label class="kcam"><input type="file" accept="image/*" capture="environment" id="kcamin" class="sr"><span id="kcamv">${icon('photo', 40)}<span>Tap to take a photo</span></span></label>
+      <input class="search" id="pname" maxlength="80" placeholder="What is it? Give it a name" aria-label="Name your photo" style="max-width:420px;margin:10px auto">
+      <div class="row"><button class="btn ghost" id="pagain" hidden>Take another</button><button class="btn" id="psave" disabled>Save photo</button></div>`;
+    const inp = area.querySelector('#kcamin');
+    inp.onchange = () => {
+      file = inp.files[0]; if (!file) return;
+      const u = URL.createObjectURL(file);
+      area.querySelector('#kcamv').innerHTML = `<img src="${u}" alt="Your photo">`;
+      area.querySelector('#psave').disabled = false; area.querySelector('#pagain').hidden = false;
+    };
+    area.querySelector('#pagain').onclick = () => inp.click();
+    area.querySelector('#psave').onclick = () => { if (!file) return; const nm = area.querySelector('#pname').value.trim(); saveKid('', new Blob([file], { type: file.type || 'image/jpeg' }), 'photo', 0, nm || 'A photo'); };
+  };
   const typeUI = () => {
     area.innerHTML = `<textarea id="kt" class="search" style="min-height:160px;border-radius:16px;padding:14px;font-size:20px" aria-label="Your answer"></textarea><button class="btn block" id="ksave">Save</button>`;
     area.querySelector('#ksave').onclick = () => { const v = area.querySelector('#kt').value.trim(); if (v) saveKid(v); };
@@ -927,6 +943,7 @@ async function renderKids(arg) {
   // Drawing gets a drawing prompt; talking and writing get the question.
   const ask = (t) => { qn = t; $app.querySelector('#kq').textContent = t; };
   $app.querySelector('#mVoice').onclick = () => { ask(kq.q); voiceUI(); }; $app.querySelector('#mDraw').onclick = () => { ask(kq.draw); drawUI(); }; $app.querySelector('#mType').onclick = () => { ask(kq.q); typeUI(); };
+  $app.querySelector('#mPhoto').onclick = () => { ask(`Take a photo of you, or of something you made`); qn = 'A photo'; photoUI(); };
   $app.querySelector('#skipq').onclick = () => renderKids(p.id);
   $app.querySelector('#ownq').onclick = () => ownQuestionsSheet(p);
   draw ? drawUI() : voiceUI();
