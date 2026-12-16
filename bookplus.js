@@ -250,17 +250,17 @@ async function renderPreview(id) {
   pages.push(`<div class="pv-cover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:40px;line-height:1.1">${esc(b.name)}</div><p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `<br>${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</div>`);
   const shown = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) }));
   if (shown.length) pages.push(`<h2 class="pv-h">Contents</h2>${shown.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}`);
-  const entryPage = async (e) => {
+  const entryPage = async (e, first) => {
     const imgs = [];
     for (const m of (await DB.mediaFor(e.id)).filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
-    return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${imgs.length ? `<div class="pv-imgs">${imgs.slice(0, 2).join('')}</div>` : ''}<div class="pv-body">${esc(e.body)}</div>${imgs.length > 2 ? `<p class="small muted">+ ${imgs.length - 2} more photo${imgs.length === 3 ? '' : 's'}</p>` : ''}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
+    return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${imgs.length ? `<div class="pv-imgs">${imgs.slice(0, 2).join('')}</div>` : ''}<div class="pv-body${first ? ' dropcap' : ''}">${esc(e.body)}</div>${imgs.length > 2 ? `<p class="small muted">+ ${imgs.length - 2} more photo${imgs.length === 3 ? '' : 's'}</p>` : ''}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
   };
   for (const c of shown) {
     pages.push(`<div class="pv-chap"><span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
-    for (const e of c.entries) pages.push(await entryPage(e));
+    for (const [k, e] of c.entries.entries()) pages.push(await entryPage(e, k === 0));
   }
   if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
-  for (const e of L.rest) pages.push(await entryPage(e));
+  for (const [k, e] of L.rest.entries()) pages.push(await entryPage(e, k === 0));
   pages.push(`<div class="pv-cover"><p class="serif" style="font-size:26px">P.S. I love you.</p></div>`);
   let i = 0;
   $app.innerHTML = `<main class="screen full pvw">
@@ -276,7 +276,11 @@ async function renderPreview(id) {
     <p class="small muted" style="text-align:center;margin:10px 0 0">The PDF can be printed at home or by a print shop, or put into Canva if you want to design it further.</p>
   </main>`;
   const page = $app.querySelector('#pvp');
-  const show = () => { page.innerHTML = pages[i]; page.scrollTop = 0; $app.querySelector('#pvn').textContent = `Page ${i + 1} of ${pages.length}`; $app.querySelector('#pvprev').disabled = !i; $app.querySelector('#pvnext').disabled = i === pages.length - 1; };
+  // Like a printed book: the title runs along the top of story pages, and every page but the covers has its number.
+  const plain = (p) => p.startsWith('<div class="pv-cover');
+  const opener = (p) => p.startsWith('<div class="pv-chap');
+  const dress = (p, n) => plain(p) ? p : `<div class="pv-in">${opener(p) ? '<div class="pv-run"></div>' : `<div class="pv-run">${esc(b.name)}</div>`}<div class="pv-main">${p}</div><div class="pv-folio">${n}</div></div>`;
+  const show = () => { page.innerHTML = dress(pages[i], i + 1); page.scrollTop = 0; $app.querySelector('#pvn').textContent = `Page ${i + 1} of ${pages.length}`; $app.querySelector('#pvprev').disabled = !i; $app.querySelector('#pvnext').disabled = i === pages.length - 1; };
   const turn = (d) => { const n = Math.max(0, Math.min(pages.length - 1, i + d)); if (n !== i) { i = n; show(); } };
   $app.querySelector('#pvprev').onclick = () => turn(-1); $app.querySelector('#pvnext').onclick = () => turn(1);
   $app.querySelector('#pvarr').onclick = () => chaptersSheet(b);

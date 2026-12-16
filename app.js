@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.20';
+const VERSION = '0.4.21';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -1018,6 +1018,11 @@ async function renderPrint(id) {
   for (const e of L.rest) html += await article(e);
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
     <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
+  // Page numbers and the book's title in the page margins (shown where the browser supports it: Chrome and Android; iPhone leaves them out).
+  const ps = document.createElement('style'); ps.id = 'pagestyle';
+  ps.textContent = `@page{margin:18mm 16mm 20mm;@top-center{content:${JSON.stringify(b.name)};font:9pt 'EB Garamond',serif;letter-spacing:.12em;color:#66625B}@bottom-center{content:counter(page);font:10pt 'EB Garamond',serif;color:#66625B}}@page:first{@top-center{content:none}@bottom-center{content:none}}`;
+  document.getElementById('pagestyle')?.remove(); document.head.appendChild(ps);
+  window.addEventListener('hashchange', () => ps.remove(), { once: true });
   $app.querySelector('#pr').onclick = () => window.print();
 }
 
