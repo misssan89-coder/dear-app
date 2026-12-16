@@ -1,7 +1,7 @@
 // Keeps dear; working offline. Your memories are not stored here; they live in IndexedDB.
-const CACHE = 'dear-shell-v16';
+const CACHE = 'dear-shell-v21';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'db.js', 'zip.js', 'gather.js', 'tree.js', 'photos.js', 'voice.js', 'private.js', 'bookplus.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'db.js', 'zip.js', 'gather.js', 'tree.js', 'photos.js', 'voice.js', 'private.js', 'bookplus.js', 'dates.js', 'app.js', 'manifest.webmanifest',
   'fonts/Inter-Light.woff2', 'fonts/Inter-Regular.woff2', 'fonts/Inter-Medium.woff2', 'fonts/InstrumentSerif-Italic.ttf',
   'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon-32.png',
   'img/beaver-wave.svg', 'img/beaver-rest.svg', 'img/beaver-letter.svg', 'img/beaver-photo.svg', 'img/beaver-read.svg', 'img/beaver-voice.svg', 'img/beaver-gift.svg',

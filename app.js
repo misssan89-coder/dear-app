@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.10';
+const VERSION = '0.4.15';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -150,6 +150,8 @@ async function load() {
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
+  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null);
+  S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
 async function saveEntry(e) {
@@ -191,6 +193,7 @@ async function route() {
     case 'write': return renderWriter(arg);
     case 'settings': return renderSettings();
     case 'mood': return renderMoods();
+    case 'dates': return renderDates();
     case 'review': return renderReview(+arg || new Date().getFullYear());
     case 'plan': return renderPlan(+arg || new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0));
     case 'letter': return renderLetter(arg);
@@ -258,6 +261,8 @@ function renderWelcome(step) {
       <div class="chips" id="extras">
         ${['me', 'us', 'our roots', 'future me'].map(n => `<button class="chip" aria-pressed="${n === 'me' ? 'true' : 'false'}" data-n="${n}"><span class="wm" style="font-size:11px">dear;</span> <span class="serif">${n}</span></button>`).join('')}
       </div>
+      <p class="lbl">Gentle nudges</p>
+      <label class="note row" style="gap:12px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="obnudge" checked style="flex:none;width:22px;height:22px;margin-top:2px"><span>Now and then, dear; can show a gentle nudge on Home: a birthday or anniversary coming up, or a question if you haven’t written for a few days. They only appear inside the app. You can turn them off any time in Settings.</span></label>
       <div style="margin-top:32px"><button class="btn block" id="done">Take me home</button></div>
       <div style="text-align:center;margin-top:8px"><button class="link" id="skip">Skip for now</button></div>
     </main>`;
@@ -282,6 +287,7 @@ function renderWelcome(step) {
         }
         for (const x of extras.filter(x => x !== 'me')) await addBook(x);
       }
+      await DB.setMeta('nudgesOn', $app.querySelector('#obnudge').checked);
       await DB.setMeta('onboarded', true); S.onboarded = true;
       if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (_) {} }
       await load(); go('#/home');
@@ -327,6 +333,7 @@ function renderHome() {
     <h1 style="margin:2px 0 18px">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1>
     ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
+    ${nudgesHtml()}
     ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
     <div class="quick">
@@ -382,6 +389,7 @@ function renderHome() {
     for (const f of files) await DB.put('media', { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() });
     await load(); go('#/write/' + e.id);
   };
+  bindNudges($app);
   $app.querySelector('#qprompt').onclick = () => {
     const q = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
     go('#/write/new?prompt=' + encodeURIComponent(q));
@@ -404,6 +412,7 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
     <div class="row" style="margin-top:10px;gap:8px;align-items:stretch"><button class="card" data-go="#/mood" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center"><span>Moods &amp; goals</span><span class="muted small">Only you see these</span></button><button class="card" data-go="#/private" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🔒 Private</span><span class="muted small">Opens with a password</span></button></div>
+    <button class="card" data-go="#/dates" style="width:100%;text-align:left;min-height:52px;display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span><span>📅 Dates to remember</span><span class="muted small" style="display:block">Birthdays, anniversaries and firsts</span></span><span aria-hidden="true">→</span></button>
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
@@ -736,6 +745,35 @@ async function bindArt(box, list, redraw) {
     });
   };
 }
+// Questions a grown-up writes for their children. Asked before the built-in ones; "Ask it now" shows it straight away.
+let kidNextQ = null;
+function ownQuestionsSheet(p) {
+  const kids = children();
+  let forWho = p.id;
+  const listHtml = () => (S.kidQs || []).length ? `<p class="lbl" style="margin-top:16px">Your questions</p>${S.kidQs.map(k => `<div class="ownq"><span style="flex:1"><span>${esc(k.q)}</span><span class="small muted" style="display:block">${k.for ? 'For ' + esc((personById(k.for) || {}).name || '') : 'For everyone'}</span></span><button class="link small" data-now="${k.id}">Ask now</button><button class="iconbtn" data-rmq="${k.id}" aria-label="Remove this question">×</button></div>`).join('')}` : '';
+  sheet(`<h2>${H('Your own question')}</h2>
+    <p class="muted small" style="margin:4px 0 10px">Type something you want to ask. It’s asked before the built-in questions, and the answer is saved in their book.</p>
+    <label class="field"><span>Question</span><input id="oq" maxlength="140" placeholder="e.g. What did you dream about last night?"></label>
+    ${kids.length > 1 ? `<p class="small muted" style="margin:0 0 6px">Who is it for?</p><div class="chips" id="oqw">${kids.map(c => `<button class="chip" data-w="${c.id}" aria-pressed="${c.id === p.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-w="" aria-pressed="false">Everyone</button></div>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn ghost" data-save>Save for later</button><button class="btn" data-now1>Ask ${esc(p.name)} now</button></div>
+    <div id="oql">${listHtml()}</div>
+    <button class="link" data-x style="margin-top:10px">Close</button>`, (el, close) => {
+    const w = el.querySelector('#oqw');
+    w && (w.onclick = (e) => { const c = e.target.closest('[data-w]'); if (!c) return; forWho = c.dataset.w; w.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c)); });
+    const add = async () => {
+      const q = el.querySelector('#oq').value.trim(); if (!q) { el.querySelector('#oq').focus(); return null; }
+      const k = { id: uid(), q: /[?.!]$/.test(q) ? q : q + '?', for: forWho, createdAt: new Date().toISOString() };
+      S.kidQs = [...(S.kidQs || []), k]; await DB.setMeta('kidQs', S.kidQs); return k;
+    };
+    el.querySelector('[data-save]').onclick = async () => { const k = await add(); if (!k) return; el.querySelector('#oq').value = ''; el.querySelector('#oql').innerHTML = listHtml(); toast('Saved. It will be asked next.'); };
+    el.querySelector('[data-now1]').onclick = async () => { const k = await add(); if (!k) return; close(); kidNextQ = { pid: p.id, q: k.q }; renderKids(p.id); };
+    el.querySelector('#oql').onclick = async (e) => {
+      const n = e.target.closest('[data-now]'); if (n) { const k = S.kidQs.find(x => x.id === n.dataset.now); close(); kidNextQ = { pid: p.id, q: k.q }; renderKids(p.id); return; }
+      const r = e.target.closest('[data-rmq]'); if (r) { S.kidQs = S.kidQs.filter(x => x.id !== r.dataset.rmq); await DB.setMeta('kidQs', S.kidQs); el.querySelector('#oql').innerHTML = listHtml(); }
+    };
+    el.querySelector('[data-x]').onclick = close;
+  });
+}
 async function renderKids(arg) {
   document.body.dataset.kids = '1';
   const exit = `<button class="link small" id="gexit" style="font-size:13px">Grown-up exit</button>`;
@@ -761,7 +799,7 @@ async function renderKids(arg) {
       <div style="margin-top:28px">${beaver('voice', 80)}</div><h1 style="margin:8px 0 24px">${H('Whose turn is it?')}</h1>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => { const n = theirs(p.id).length; return `<div class="kidtile"><button class="card" style="width:100%;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px" data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span><span class="small muted">${n ? n + ' recording' + (n === 1 ? '' : 's') : 'No recordings yet'}</span></button>
         <button class="kspeak" data-speak="${p.id}" aria-label="Listen to ${esc(p.name)}" ${n ? '' : 'disabled'}>${speakerIcon(false)}</button></div>`; }).join('')}</div>
-    <button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">🖍 Drawing collection</button>
+    <button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">🖍 Drawings &amp; photos</button>
     </main>`;
     bindExit();
     const refresh = () => $app.querySelectorAll('[data-speak]').forEach(b => { const on = VP.id && theirs(b.dataset.speak).some(m => m.id === VP.id) && VP.audio && !VP.audio.paused; b.innerHTML = speakerIcon(on); b.classList.toggle('on', !!on); });
@@ -778,14 +816,14 @@ async function renderKids(arg) {
   if (arg === '_art') {
     const kids = children(); let who = '';
     $app.innerHTML = `<main class="screen full"><div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Back</span></button>${exit}</div>
-      <h1 style="margin:10px 0 6px;text-align:center">${H('Drawing collection')}</h1><p class="small muted" style="text-align:center;margin:0">Tap a drawing to see it big or give it a name.</p>
+      <h1 style="margin:10px 0 6px;text-align:center">${H('Drawings & photos')}</h1><p class="small muted" style="text-align:center;margin:0">Tap one to see it big or give it a name.</p>
       <div class="chips scrollx" id="artwho" style="margin:14px 0 4px"></div><div id="artbody"></div></main>`;
     bindExit();
     const drawArt = async () => {
       const all = await kidArt(), body = $app.querySelector('#artbody');
       $app.querySelector('#artwho').innerHTML = `<button class="chip" data-w="" aria-pressed="${!who}">Everyone · ${all.length}</button>` + kids.map(c => `<button class="chip" data-w="${c.id}" aria-pressed="${who === c.id}">${esc(c.name)} · ${all.filter(x => x.e.author === c.id).length}</button>`).join('');
       const groups = kids.filter(c => !who || c.id === who).map(c => [c, all.filter(x => x.e.author === c.id)]).filter(([, l]) => l.length);
-      body.innerHTML = groups.length ? groups.map(([c, l]) => `<p class="serif" style="font-size:22px;margin:20px 0 8px">${esc(c.name)}’s drawings</p>${artGrid(l)}`).join('') : `<div class="empty">${beaver('voice')}<span class="serif">No drawings yet.</span>Pick a name, then tap “Draw it”.</div>`;
+      body.innerHTML = groups.length ? groups.map(([c, l]) => `<p class="serif" style="font-size:22px;margin:20px 0 8px">${esc(c.name)}’s drawings &amp; photos</p>${artGrid(l)}`).join('') : `<div class="empty">${beaver('voice')}<span class="serif">No drawings or photos yet.</span>Pick a name, then tap “Draw it” or “Photo it”.</div>`;
       await bindArt(body, all, drawArt);
     };
     $app.querySelector('#artwho').onclick = (e) => { const c = e.target.closest('[data-w]'); if (c) { who = c.dataset.w; drawArt(); } };
@@ -794,8 +832,12 @@ async function renderKids(arg) {
   }
   const p = personById(arg); if (!p) return go('#/kids');
   const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).flatMap(e => [e.title, e.prompt]));
+  // Your own questions for this child come first, then the built-in ones.
+  const mine = (S.kidQs || []).filter(k => !k.for || k.for === p.id).map(k => ({ q: k.q, draw: k.q, own: true }));
+  const forced = kidNextQ && kidNextQ.pid === p.id ? { q: kidNextQ.q, draw: kidNextQ.q, own: true } : null; kidNextQ = null;
+  const mineLeft = mine.filter(k => !asked.has(k.q));
   const left = KID_QS.filter(k => !asked.has(k.q) && !asked.has(k.draw));
-  const kq = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
+  const kq = forced || (mineLeft.length ? mineLeft[0] : left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)]);
   const draw = !!kq.d;
   let qn = draw ? kq.draw : kq.q; // what the child sees, and the memory's title
   $app.innerHTML = `<main class="screen full" style="text-align:center">
@@ -803,8 +845,8 @@ async function renderKids(arg) {
     <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
     <h1 id="kq" style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
-    <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
-    <button class="link" id="skipq" style="margin-top:10px">Another question</button>
+    <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button><button class="btn ghost" id="mPhoto">${icon('photo', 20)} Photo it</button></div>
+    <div class="row" style="justify-content:center;gap:18px;margin-top:10px"><button class="link" id="skipq">Another question</button><button class="link" id="ownq">${icon('plus', 16)} My own question</button></div>
     <div id="krecs" style="text-align:left"></div>
     <div id="kart" style="text-align:left"></div>
   </main>
@@ -824,7 +866,7 @@ async function renderKids(arg) {
   // Their own drawings, to look at and name.
   const drawArtOwn = async () => {
     const list = await kidArt(p.id), box = $app.querySelector('#kart'); if (!box) return;
-    box.innerHTML = list.length ? `<div class="row" style="margin:22px 0 8px"><p class="lbl" style="flex:1;margin:0">${esc(p.name)}’s drawings · ${list.length}</p><button class="link small" data-go="#/kids/_art">See all</button></div>${artGrid(list.slice(0, 6))}` : '';
+    box.innerHTML = list.length ? `<div class="row" style="margin:22px 0 8px"><p class="lbl" style="flex:1;margin:0">${esc(p.name)}’s drawings &amp; photos · ${list.length}</p><button class="link small" data-go="#/kids/_art">See all</button></div>${artGrid(list.slice(0, 6))}` : '';
     await bindArt(box, list, drawArtOwn);
   };
   drawArtOwn();
@@ -885,6 +927,22 @@ async function renderKids(arg) {
     area.querySelector('#clr').onclick = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 900); drew = false; };
     area.querySelector('#dsave').onclick = () => { if (!drew) return; const nm = area.querySelector('#dname').value.trim(); cv.toBlob(b => saveKid('', b, 'photo', 0, nm), 'image/png'); };
   };
+  // Camera: a photo of the child, or of a drawing or something they made on paper.
+  const photoUI = () => {
+    let file = null;
+    area.innerHTML = `<label class="kcam"><input type="file" accept="image/*" capture="environment" id="kcamin" class="sr"><span id="kcamv">${icon('photo', 40)}<span>Tap to take a photo</span></span></label>
+      <input class="search" id="pname" maxlength="80" placeholder="What is it? Give it a name" aria-label="Name your photo" style="max-width:420px;margin:10px auto">
+      <div class="row"><button class="btn ghost" id="pagain" hidden>Take another</button><button class="btn" id="psave" disabled>Save photo</button></div>`;
+    const inp = area.querySelector('#kcamin');
+    inp.onchange = () => {
+      file = inp.files[0]; if (!file) return;
+      const u = URL.createObjectURL(file);
+      area.querySelector('#kcamv').innerHTML = `<img src="${u}" alt="Your photo">`;
+      area.querySelector('#psave').disabled = false; area.querySelector('#pagain').hidden = false;
+    };
+    area.querySelector('#pagain').onclick = () => inp.click();
+    area.querySelector('#psave').onclick = () => { if (!file) return; const nm = area.querySelector('#pname').value.trim(); saveKid('', new Blob([file], { type: file.type || 'image/jpeg' }), 'photo', 0, nm || 'A photo'); };
+  };
   const typeUI = () => {
     area.innerHTML = `<textarea id="kt" class="search" style="min-height:160px;border-radius:16px;padding:14px;font-size:20px" aria-label="Your answer"></textarea><button class="btn block" id="ksave">Save</button>`;
     area.querySelector('#ksave').onclick = () => { const v = area.querySelector('#kt').value.trim(); if (v) saveKid(v); };
@@ -893,7 +951,9 @@ async function renderKids(arg) {
   // Drawing gets a drawing prompt; talking and writing get the question.
   const ask = (t) => { qn = t; $app.querySelector('#kq').textContent = t; };
   $app.querySelector('#mVoice').onclick = () => { ask(kq.q); voiceUI(); }; $app.querySelector('#mDraw').onclick = () => { ask(kq.draw); drawUI(); }; $app.querySelector('#mType').onclick = () => { ask(kq.q); typeUI(); };
+  $app.querySelector('#mPhoto').onclick = () => { ask(`Take a photo of you, or of something you made`); qn = 'A photo'; photoUI(); };
   $app.querySelector('#skipq').onclick = () => renderKids(p.id);
+  $app.querySelector('#ownq').onclick = () => ownQuestionsSheet(p);
   draw ? drawUI() : voiceUI();
 }
 
@@ -936,7 +996,7 @@ async function renderPrint(id) {
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
   for (const e of L.rest) html += await article(e);
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
-    <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
+    <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
   $app.querySelector('#pr').onclick = () => window.print();
 }
 
@@ -973,7 +1033,8 @@ async function renderWriter(arg) {
     ${e.kind === 'kids' && e.author ? `<p class="small muted" style="margin:0">Answered by ${esc(personById(e.author)?.name || 'a child')} in Kids mode</p>` : ''}
     <div class="wmeta"><label>Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
     <div class="serif greet" id="greet">${esc(greet)}</div>
-    <input class="title-in" id="title" placeholder="Title (optional)" value="${esc(e.title)}" aria-label="Title">
+    <textarea class="title-in" id="title" rows="1" placeholder="Title (optional)" aria-label="Title">${esc(e.title)}</textarea>
+    ${isNew && params.get('prompt') && PROMPTS.includes(params.get('prompt')) ? `<button class="link small" id="nextq" style="margin:0 0 6px">↻ Ask me another question</button>` : ''}
     <textarea class="body-in" id="body" placeholder="Begin writing…" aria-label="Your memory">${esc(e.body)}</textarea>
     <div id="mediabox"></div>
     <div class="tools">
@@ -994,7 +1055,15 @@ async function renderWriter(arg) {
   grow();
   if (isNew && !params.get('voice')) setTimeout(() => body.focus(), 50);
   const changed = () => { writer.dirty = true; q('#saved').textContent = ''; clearTimeout(writer.timer); writer.timer = setTimeout(flush, 700); };
-  q('#title').oninput = (ev) => { e.title = ev.target.value; changed(); };
+  const ti = q('#title'), growT = () => { ti.style.height = 'auto'; ti.style.height = ti.scrollHeight + 'px'; };
+  ti.oninput = (ev) => { if (ti.value.includes('\n')) ti.value = ti.value.replace(/\n/g, ' '); e.title = ti.value; growT(); changed(); };
+  ti.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); q('#body').focus(); } };
+  requestAnimationFrame(growT);
+  const nq = q('#nextq');
+  nq && (nq.onclick = () => {
+    const pool = PROMPTS.filter(x => x !== ti.value); const next = pool[Math.floor(Math.random() * pool.length)];
+    ti.value = next; e.title = next; growT(); if (writer.saved || (e.body || '').trim()) changed();
+  });
   body.oninput = (ev) => { e.body = ev.target.value; grow(); changed(); };
   q('#date').onchange = (ev) => { if (ev.target.value) { e.date = ev.target.value; q('#moodq').textContent = e.date === today() ? 'How did today feel?' : 'How did that day feel?'; changed(); } };
   const drawChaps = () => {
@@ -1259,12 +1328,58 @@ function renderPeople(arg) {
   pf && (pf.oninput = () => { const v = pf.value.trim().toLowerCase(); $app.querySelector('#plist').innerHTML = S.people.filter(p => !v || p.name.toLowerCase().includes(v) || (p.relation || '').toLowerCase().includes(v)).map(personRow).join('') || '<p class="muted small">No one by that name.</p>'; });
   const seg = $app.querySelector('.seg'); seg && (seg.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { peopleView = b.dataset.v; renderPeople(); } });
 }
+// ---------- a baby record: when, where, how heavy and how long they were ----------
+function babyFields(p) {
+  const r = (p && p.birth) || {}, wu = r.wUnit || 'lb', lu = r.lUnit || 'cm';
+  return `<div id="baby" class="babybox"><p class="serif" style="font-size:20px;margin:0">The day they were born</p><p class="small muted" style="margin:2px 0 10px">All optional. It goes on their page and the cover of their book.</p>
+    <div class="row" style="gap:10px"><label class="field" style="flex:1"><span>Time</span><input id="btime" type="time" value="${esc(r.time || '')}"></label>
+    <label class="field" style="flex:1.4"><span>Place</span><input id="bplace" value="${esc(r.place || '')}" placeholder="Hospital, town"></label></div>
+    <div class="field"><span>Weight</span><div class="row" style="gap:8px;align-items:center">
+      <span id="wlb" class="row" style="gap:6px;flex:1" ${wu === 'kg' ? 'hidden' : ''}><input id="blb" inputmode="numeric" type="number" min="0" max="20" value="${esc(r.lb ?? '')}" aria-label="Pounds" style="width:70px"><span class="small">lb</span><input id="boz" inputmode="decimal" type="number" min="0" max="15.9" step="0.1" value="${esc(r.oz ?? '')}" aria-label="Ounces" style="width:70px"><span class="small">oz</span></span>
+      <span id="wkg" class="row" style="gap:6px;flex:1" ${wu === 'kg' ? '' : 'hidden'}><input id="bkg" inputmode="decimal" type="number" min="0" max="9" step="0.01" value="${esc(r.kg ?? '')}" aria-label="Kilograms" style="width:90px"><span class="small">kg</span></span>
+      <div class="seg mini" id="wu"><button type="button" data-u="lb" aria-pressed="${wu !== 'kg'}">lb oz</button><button type="button" data-u="kg" aria-pressed="${wu === 'kg'}">kg</button></div></div></div>
+    <div class="field"><span>Length</span><div class="row" style="gap:8px;align-items:center"><span class="row" style="gap:6px;flex:1"><input id="blen" inputmode="decimal" type="number" min="0" max="80" step="0.1" value="${esc(r.len ?? '')}" aria-label="Length" style="width:90px"><span class="small" id="lul">${lu}</span></span>
+      <div class="seg mini" id="lu"><button type="button" data-u="cm" aria-pressed="${lu !== 'in'}">cm</button><button type="button" data-u="in" aria-pressed="${lu === 'in'}">inches</button></div></div></div>
+    <label class="field"><span>Anything else (hair, eyes, first cry…)</span><input id="bnote" value="${esc(r.note || '')}" maxlength="200"></label></div>`;
+}
+function bindBabyFields(el) {
+  const seg = (id, fn) => el.querySelector(id).onclick = (e) => { const b = e.target.closest('[data-u]'); if (!b) return; el.querySelectorAll(id + ' button').forEach(x => x.setAttribute('aria-pressed', x === b)); fn(b.dataset.u); };
+  seg('#wu', (u) => { el.querySelector('#wlb').hidden = u === 'kg'; el.querySelector('#wkg').hidden = u !== 'kg'; });
+  seg('#lu', (u) => { el.querySelector('#lul').textContent = u; });
+}
+function readBabyFields(el) {
+  const v = (id) => el.querySelector(id).value.trim(), n = (id) => v(id) === '' ? null : +v(id);
+  const wUnit = el.querySelector('#wu [aria-pressed="true"]').dataset.u, lUnit = el.querySelector('#lu [aria-pressed="true"]').dataset.u;
+  const r = { time: v('#btime'), place: v('#bplace'), wUnit, lUnit, len: n('#blen'), note: v('#bnote') };
+  if (wUnit === 'kg') r.kg = n('#bkg'); else { r.lb = n('#blb'); r.oz = n('#boz'); }
+  return r.time || r.place || r.len !== null || r.kg != null || r.lb != null || r.oz != null || r.note ? r : null;
+}
+function fmtTime12(t) { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; }
+function birthFacts(p) {
+  const r = p && p.birth; if (!r) return [];
+  const w = r.wUnit === 'kg' ? (r.kg != null ? `${r.kg} kg` : '') : (r.lb != null || r.oz != null ? `${r.lb || 0} lb ${r.oz || 0} oz` : '');
+  return [
+    ['Born', [p.birthday ? fmtLong(p.birthday) : '', r.time ? 'at ' + fmtTime12(r.time) : ''].filter(Boolean).join(' ')],
+    ['Where', r.place], ['Weight', w], ['Length', r.len != null ? `${r.len} ${r.lUnit === 'in' ? 'inches' : 'cm'}` : ''], ['', r.note],
+  ].filter(([, x]) => x);
+}
+function birthCard(p) {
+  const f = birthFacts(p);
+  if (!f.length) return p.isChild ? `<button class="chip" id="birthedit" style="margin-bottom:8px">+ Add ${esc(p.name)}’s baby record</button>` : '';
+  return `<div class="babycard"><div class="row"><span class="serif" style="font-size:21px;flex:1">The day ${esc(p.name)} was born</span><button class="link small" id="birthedit">Edit</button></div>
+    ${f.map(([k, x]) => `<p class="brow">${k ? `<span class="small muted">${k}</span>` : ''}<span>${esc(x)}</span></p>`).join('')}</div>`;
+}
+function birthPanel(p) {
+  const f = birthFacts(p); if (!f.length) return '';
+  return `<div class="birthpanel">${f.map(([k, x]) => `<p>${k ? `<span class="muted">${k}</span> ` : ''}${esc(x)}</p>`).join('')}</div>`;
+}
 function personSheet(p) {
   sheet(`<h2>${H(p ? 'Edit ' + p.name : 'Add a person')}</h2>
     <label class="field"><span>Name</span><input id="pn" value="${esc(p ? p.name : '')}" autocomplete="off"></label>
     <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum, Grandad"></label>
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
+    ${babyFields(p)}
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
@@ -1273,7 +1388,9 @@ function personSheet(p) {
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
-    rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; };
+    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; };
+    rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; showBaby(); };
+    ch.onchange = showBaby; showBaby(); bindBabyFields(el);
     const parents = new Set((p && p.parentIds) || []);
     el.querySelector('#ppar').onclick = (e) => { const c = e.target.closest('[data-par]'); if (!c) return; const on = !parents.has(c.dataset.par); on ? parents.add(c.dataset.par) : parents.delete(c.dataset.par); c.setAttribute('aria-pressed', on); };
     el.querySelector('[data-x]').onclick = close;
@@ -1281,6 +1398,7 @@ function personSheet(p) {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
       rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents];
+      if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       await DB.put('people', rec);
       if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
@@ -1313,6 +1431,7 @@ async function renderPerson(id) {
     <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
+    ${birthCard(p)}
     <div class="chips" style="margin-bottom:8px"><button class="chip" id="aschap">Add ${esc(p.name)} to a book as a chapter</button></div>
     ${voices.length ? `<p class="lbl">${esc(p.name)}’s voice</p><button class="card" id="hear" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;min-height:60px"><span class="vplay" aria-hidden="true">${playIcon(false)}</span><span style="flex:1"><span style="display:block">Listen to ${esc(p.name)}</span><span class="small muted">${voices.length} voice note${voices.length === 1 ? '' : 's'} where ${esc(p.name)} is speaking</span></span><span aria-hidden="true">→</span></button>` : ''}
     ${letters.length ? `<p class="lbl">Letters to ${esc(p.name)}</p>${letters.map(letterCard).join('')}` : ''}
@@ -1321,6 +1440,7 @@ async function renderPerson(id) {
   </main>${tabs('people')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
+  const bc = $app.querySelector('#birthedit'); bc && (bc.onclick = () => personSheet(p));
   const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
   $app.querySelector('#aschap').onclick = () => personToBookSheet(p);
   const hr = $app.querySelector('#hear'); hr && (hr.onclick = () => { voiceWho = p.id; go('#/journal/voice'); });
@@ -1354,7 +1474,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
@@ -1462,7 +1582,7 @@ async function renderSettings() {
   $app.innerHTML = `<main class="screen">
     ${header('Settings & privacy', { back: 'Back' })}
     <p class="lbl">You</p>
-    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label></div>
+    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
@@ -1484,6 +1604,11 @@ async function renderSettings() {
       <label class="list-row"><span>Children features<br><span class="small muted">Kids mode, sealed letters and handover</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
     </div>
+    <p class="lbl">Nudges</p>
+    <div class="card">
+      <label class="list-row"><span>Gentle nudges to reflect<br><span class="small muted">On Home: birthdays and anniversaries coming up, Christmas and summer, and a quiet prompt if you haven’t written for a few days. They only show inside the app.</span></span><input type="checkbox" id="nudgeOn" ${S.nudgesOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <button class="list-row" data-go="#/dates" style="width:100%;border:0;background:none;text-align:left"><span>Dates to remember</span><span>→</span></button>
+    </div>
     <p class="lbl">Bring in your journals</p>
     <button class="btn ghost block" id="dayone">Import from Day One</button>
     <input type="file" id="dofile" accept=".zip,application/zip" class="sr">
@@ -1500,6 +1625,8 @@ async function renderSettings() {
   const q = (s) => $app.querySelector(s);
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
+  q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
+  q('#nudgeOn').onchange = async (e) => { S.nudgesOn = e.target.checked; await DB.setMeta('nudgesOn', S.nudgesOn); toast(S.nudgesOn ? 'Nudges on' : 'Nudges off'); };
   q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
   q('#dayone').onclick = () => q('#dofile').click();
   q('#dofile').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await importDayOne(f); };
