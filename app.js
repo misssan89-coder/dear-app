@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.17';
+const VERSION = '0.4.18';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -93,6 +93,7 @@ function confirmSheet(title, text, yes, danger) {
     (el, close) => {
       el.querySelector('[data-no]').onclick = () => { close(); resolve(false); };
       el.querySelector('[data-yes]').onclick = () => { close(); resolve(true); };
+      el.closest('.sheet-bg').addEventListener('click', (e) => { if (e.target === e.currentTarget) resolve(false); });
     });
   });
 }
@@ -602,7 +603,7 @@ function openLettersCard() {
   const open = S.letters.filter(l => isOpen(l) && l.sealed && !l.readAt);
   return open.length ? `<button class="card dark" style="width:100%;text-align:left;margin-top:12px" data-go="#/letters">✉︎ ${open.length === 1 ? 'A sealed letter is' : open.length + ' sealed letters are'} ready to open.</button>` : '';
 }
-function letterTo(l) { return l.toPersonId ? (personById(l.toPersonId)?.name || 'someone') : 'future me'; }
+function letterTo(l) { return l.toPersonId ? (personById(l.toPersonId)?.name || l.toName || 'someone') : (l.toName || 'future me'); }
 function letterCard(l) {
   return `<button class="card" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center" data-go="#/letter/${l.id}"><span style="font-size:22px" aria-hidden="true">✉︎</span><span><span class="serif" style="font-size:19px;display:block">dear; ${esc(letterTo(l))}</span><span class="small muted">${l.sealed ? (isOpen(l) ? 'Ready to open' : 'Sealed until ' + fmtLong(l.openOn)) : 'Draft'} · written ${fmtShort(l.date)}</span></span></button>`;
 }
@@ -670,7 +671,7 @@ async function renderLetter(arg) {
   quick();
   let t;
   const save = () => { clearTimeout(t); t = setTimeout(async () => { if (!l.body.trim()) return; await DB.put('entries', l); const sv = q('#saved'); if (sv) sv.textContent = 'Saved'; }, 600); };
-  q('#to').onchange = (e) => { l.toPersonId = e.target.value || null; l.peopleIds = l.toPersonId ? [l.toPersonId] : []; q('#greet').textContent = `dear; ${letterTo(l)},`; quick(); save(); };
+  q('#to').onchange = (e) => { l.toPersonId = e.target.value || null; l.toName = null; l.peopleIds = l.toPersonId ? [l.toPersonId] : []; q('#greet').textContent = `dear; ${letterTo(l)},`; quick(); save(); };
   q('#open').onchange = (e) => { l.openOn = e.target.value; save(); };
   q('#quick').onclick = (e) => { const c = e.target.closest('[data-d]'); if (c) { l.openOn = c.dataset.d; q('#open').value = l.openOn; save(); } };
   q('#body').oninput = (e) => { l.body = e.target.value; save(); };
@@ -960,18 +961,38 @@ async function renderKids(arg) {
 // Handover: a child's own file, as a dear; backup they can restore on their own phone.
 async function handOver(p) {
   const book = S.books.find(b => b.personId === p.id);
-  const ok = await confirmSheet(`Hand over ${p.name}’s file?`, `This makes a file with ${p.name}’s book, the memories about them, their drawings and recordings, and any letters to them (sealed ones stay sealed). They open it in dear; on their own phone with “I have a dear; backup”. Your copy stays here.`, 'Make the file');
+  const ok = await confirmSheet(`Hand over ${p.name}’s file?`, `This makes a locked file with ${p.name}’s book, the memories about them, their drawings and recordings, and any letters to them (sealed ones stay sealed). You get a code to give them. They open the file in dear; on their own phone with “I have a dear; backup” and the code. Your copy stays here.`, 'Make the file');
   if (!ok) return;
-  const entries = (await DB.all('entries')).filter(e => (book && (e.bookIds || []).includes(book.id)) || (e.peopleIds || []).includes(p.id) || e.toPersonId === p.id || e.author === p.id);
-  const ids = new Set(entries.map(e => e.id));
-  const media = (await DB.all('media')).filter(m => ids.has(m.entryId));
-  const childBook = book ? { ...book, name: 'my childhood', personId: null, handedOver: true } : null;
-  const clean = entries.map(e => ({ ...e, bookIds: childBook ? [childBook.id] : [], peopleIds: [] }));
-  const blob = await makeExportZip({ entries: clean, books: childBook ? [childBook] : [], people: [], media, name: p.name });
+  // Which memories go, and which chapter each sits in. Chapters that gather a person's memories by themselves are fixed in place,
+  // because the people list doesn't travel.
+  const L = book ? bookLayout(book) : { chapters: [], all: [] };
+  const chapterOf = new Map();
+  for (const c of L.chapters) for (const e of c.entries) if (!chapterOf.has(e.id)) chapterOf.set(e.id, c.name);
+  const inBook = new Set(L.all.map(e => e.id));
+  const entries = (await DB.all('entries')).filter(e => e.kind !== 'private' && (inBook.has(e.id) || (e.peopleIds || []).includes(p.id) || e.toPersonId === p.id || e.author === p.id));
+  // Everything gets new ids, so if the file is ever opened on this phone it adds a copy instead of overwriting your own book.
+  const newBookId = uid(), idMap = new Map(entries.map(e => [e.id, uid()]));
+  const media = (await DB.all('media')).filter(m => idMap.has(m.entryId)).map(m => ({ ...m, id: uid(), entryId: idMap.get(m.entryId), speakerId: m.speakerId === p.id ? 'me' : null }));
+  const childBook = { id: newBookId, name: 'my childhood', color: (book && book.color) || '#E3DBCE', chapters: book ? (book.chapters || []).slice() : [], createdAt: new Date().toISOString(), handedOver: true, from: S.name || null };
+  const clean = entries.map(e => {
+    const out = { ...e, id: idMap.get(e.id), bookIds: [newBookId], peopleIds: [], author: null, chapters: chapterOf.has(e.id) ? { [newBookId]: chapterOf.get(e.id) } : {} };
+    if (e.toPersonId) { out.toName = e.toPersonId === p.id ? p.name : (personById(e.toPersonId)?.name || null); out.toPersonId = null; }
+    return out;
+  });
+  const zip = await makeExportZip({ entries: clean, books: [childBook], people: [], media, name: p.name });
+  const code = makeLockCode();
+  const locked = await lockZip(zip, code, `dear; — ${p.name}’s childhood\n\nThis file is locked. To open it, install dear; and choose “I have a dear; backup”, then type the code you were given.\n`);
   const fname = `dear-${safeName(p.name).toLowerCase()}-childhood-${today()}.zip`;
-  await shareOrDownload(blob, fname);
-  if (book) { book.handedOverAt = new Date().toISOString(); await DB.put('books', book); }
-  toast(`${p.name}’s file is ready`);
+  if (book) { book.handedOverAt = new Date().toISOString(); book.handoverCode = code; await DB.put('books', book); route(); }
+  // Sharing needs a fresh tap on iPhone, so the file is sent from this sheet's button.
+  sheet(`<h2>${H(`${p.name}’s file is ready`)}</h2>
+    <p class="muted">Give ${esc(p.name)} this code. The file won’t open without it.</p>
+    <p class="serif" style="font-size:30px;text-align:center;letter-spacing:2px;margin:14px 0;user-select:all">${code}</p>
+    <div class="note">Send the file and the code separately: for example the file by AirDrop or email, and the code in person or on paper. The code is also kept on ${esc(p.name)}’s page here.</div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost" data-x>Later</button><button class="btn" data-send>Send the file</button></div>`, (el, close) => {
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('[data-send]').onclick = async () => { if (await shareOrDownload(locked, fname)) { close(); toast(`${p.name}’s file is ready`); } };
+  });
 }
 
 // The photo album lives in photos.js, voice notes in voice.js, the family tree in tree.js, gathering memories into books in gather.js.
@@ -1429,7 +1450,7 @@ async function renderPerson(id) {
     <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
       <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', p.birthday ? 'born ' + fmtShort(p.birthday) : ''].filter(Boolean).map(esc).join(' · ')}</span></span></div>
     <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
-    ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>
+    ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
     ${birthCard(p)}
     <div class="chips" style="margin-bottom:8px"><button class="chip" id="aschap">Add ${esc(p.name)} to a book as a chapter</button></div>
@@ -1459,7 +1480,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
   const pName = (id) => (people.find(p => p.id === id) || {}).name;
   for (const e of [...entries].filter(e => e.kind !== 'private').sort((a, b) => a.date.localeCompare(b.date))) {
     const mm = mediaMeta.filter(m => m.entryId === e.id);
-    const head = e.kind === 'letter' ? `Letter to ${e.toPersonId ? (pName(e.toPersonId) || 'someone') : 'future me'}${e.sealed ? `, sealed until ${e.openOn}` : ''}\nWritten ` : '';
+    const head = e.kind === 'letter' ? `Letter to ${e.toPersonId ? (pName(e.toPersonId) || e.toName || 'someone') : (e.toName || 'future me')}${e.sealed ? `, sealed until ${e.openOn}` : ''}\nWritten ` : '';
     const txt = [`${head}${fmtLong(e.date)}`, e.title ? `\n${e.title}\n` : '', e.body || '', '',
       (e.bookIds || []).length ? `Books: ${(e.bookIds || []).map(bName).filter(Boolean).map(n => 'dear; ' + n).join(', ')}` : '',
       (e.peopleIds || []).length ? `People: ${(e.peopleIds || []).map(pName).filter(Boolean).join(', ')}` : '',
@@ -1468,8 +1489,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
     files.push({ name: `${e.kind === 'letter' ? 'letters' : 'entries'}/${e.date} ${safeName(e.title || (e.body || '').split('\n')[0] || 'memory')} ${e.id.slice(0, 4)}.txt`, data: txt + '\n' });
   }
   for (const m of media) files.push({ name: `media/${m.id}.${extFor(m.mime, m.kind)}`, data: m.blob });
-  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nletters/  letters, including sealed ones\nmedia/    the original photos, drawings and voice recordings\ndear-backup.json  everything else (books, people, dates, moods, goals), used to restore into dear;
-          Private entries are in it too, still locked with your Private password.\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
+  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nletters/  letters, including sealed ones\nmedia/    the original photos, drawings and voice recordings\ndear-backup.json  everything else (books, people, dates, moods, goals), used to restore into dear;\n                  Private entries are in it too, still locked with your Private password.\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
   return Zip.create(files);
 }
 async function buildExport() {
@@ -1489,7 +1509,13 @@ async function shareOrDownload(blob, fname) {
 }
 
 async function readBackup(file) {
-  const z = await Zip.read(file);
+  let z = await Zip.read(file);
+  const lockedBin = z.get('dear-locked.bin');
+  if (lockedBin) {
+    const inner = await askUnlockCode(lockedBin);
+    if (!inner) throw new Error('Not opened. You need the code that came with this file.');
+    z = await Zip.read(inner);
+  }
   const json = z.get('dear-backup.json');
   if (!json) throw new Error('This isn’t a dear; backup file.');
   const data = JSON.parse(new TextDecoder().decode(json));
@@ -1501,7 +1527,11 @@ async function readBackup(file) {
 async function restoreFrom(f) {
   try {
     const { z, data, missing } = await readBackup(f);
-    if (missing.length) { toast(`${missing.length} files are missing from this backup.`); return; }
+    if (missing.length) {
+      // Restore what is there rather than nothing: the memories still come back, only the missing photos or recordings don't.
+      if (!(await confirmSheet('Some files are missing', `${missing.length} photo${missing.length > 1 ? 's or recordings are' : ' or recording is'} missing from this backup. Restore everything else anyway?`, 'Restore the rest'))) return;
+      const gone = new Set(missing.map(m => m.id)); data.media = data.media.filter(m => !gone.has(m.id));
+    }
     // Private entries only come across if they use the same Private password as this phone (or this phone has none yet).
     const localVault = await DB.getMeta('privateVault', null), bv = (data.meta || {}).privateVault;
     if (bv && localVault && localVault.salt !== bv.salt) { data.entries = data.entries.filter(e => e.kind !== 'private'); delete data.meta.privateVault; toast('Private entries in this backup use another password, so they were left out.'); }
@@ -1642,16 +1672,22 @@ async function renderSettings() {
     try {
       const { blob, counts } = await buildExport();
       const fname = `dear-export-${today()}.zip`;
-      const file = new File([blob], fname, { type: 'application/zip' });
-      let shared = false;
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'dear; export' }); shared = true; }
-        catch (err) { if (err.name === 'AbortError') { btn.disabled = false; btn.textContent = 'Export everything'; return; } }
-      }
-      if (!shared) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-      const now = new Date().toISOString(); await DB.setMeta('lastExport', now); S.lastExport = now;
-      toast(`Exported ${counts.entries} memories and ${counts.media} files`);
-      renderSettings();
+      btn.disabled = false; btn.textContent = 'Export everything';
+      // Building a big backup takes a moment, and iPhone only opens the share menu straight after a tap,
+      // so the file is sent from this sheet's own button.
+      sheet(`<h2>${H('Your backup is ready')}</h2>
+        <p class="muted">${counts.entries} memories and ${counts.media} photos, drawings and recordings, in one file.</p>
+        <div class="note">Save it somewhere that isn’t this phone: Files → iCloud Drive or Google Drive, or email it to yourself.</div>
+        <div class="row" style="margin-top:14px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-send>Save or send</button></div>`, (el, close) => {
+        el.querySelector('[data-x]').onclick = close;
+        el.querySelector('[data-send]').onclick = async () => {
+          if (!(await shareOrDownload(blob, fname))) return;
+          close();
+          const now = new Date().toISOString(); await DB.setMeta('lastExport', now); S.lastExport = now;
+          toast(`Exported ${counts.entries} memories and ${counts.media} files`);
+          renderSettings();
+        };
+      });
     } catch (err) { toast('Export failed: ' + err.message); btn.disabled = false; btn.textContent = 'Export everything'; }
   };
   q('#check').onclick = () => q('#chkfile').click();
