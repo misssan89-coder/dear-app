@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.17';
+const VERSION = '0.4.19';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -227,13 +227,13 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-back]')) { e.preventDefault(); history.length > 1 ? history.back() : go('#/home'); }
 });
 
-function entryCard(e) {
+function entryCard(e, opts = {}) {
   const books = (e.bookIds || []).map(bookById).filter(Boolean).map(b => b.name);
   const title = e.title || (e.body || '').split('\n')[0].slice(0, 60) || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
   const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
   return `<button class="entry" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
-    <span style="flex:1;min-width:0"><span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ' · Kids mode' : ''}</span>
+    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ' · Kids mode' : ''}</span>`}
     <span class="t">${e.fav ? '★ ' : ''}${esc(title)}</span>${ex ? `<span class="ex">${esc(ex)}</span>` : ''}</span></button>`;
 }
 async function hydrateThumbs(root = $app) {
@@ -984,7 +984,7 @@ async function renderPrint(id) {
     const media = await DB.mediaFor(e.id);
     const imgs = [];
     for (const m of media.filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
-    return `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
+    return `<article class="pentry">${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
   };
   let html = '';
   const shownCh = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) })); // empty chapters are left out of the printed book
@@ -1245,7 +1245,7 @@ function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const person = b.personId ? personById(b.personId) : null;
-  const card = (e, ch) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + `<div class="vswipe" data-tsw="${e.id}" data-ch="${esc(ch || '')}"><span class="vunder" aria-hidden="true">Take out</span>${entryCard(e)}</div>`; };
+  const card = (e, ch) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + `<div class="vswipe" data-tsw="${e.id}" data-ch="${esc(ch || '')}"><span class="vunder" aria-hidden="true">Take out</span>${entryCard(e, { noDate: bookDates(b) === 'none' })}</div>`; };
   let body = '';
   if (L.chapters.length) {
     L.chapters.forEach((ch, i) => {
@@ -1263,6 +1263,7 @@ function renderBook(id) {
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    <p class="lbl" style="margin:12px 0 4px">Dates on the pages</p>${datesChips(b)}
     ${contentsHtml(L)}
     ${bookIdeasCard(b)}
     ${list.length ? '<p class="small muted" style="margin:14px 0 0">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</p>' : ''}
@@ -1274,6 +1275,7 @@ function renderBook(id) {
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
   const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
+  bindDatesChips(b, () => renderBook(id));
   $app.querySelector('#addch').onclick = () => newChapterSheet(b);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
   bindBookIdeasCard($app, b);

@@ -82,6 +82,7 @@ function yearBookSheet(year) {
       const book = S.books.find(b => b.name === name && !b.personId) || await addBook(name);
       const chs = yearChapters(list, by);
       for (const c of chs) if (!(book.chapters || []).includes(c)) { book.chapters = book.chapters || []; book.chapters.push(c); }
+      if (!book.dates) book.dates = 'date'; // a year book reads best with its dates
       await DB.put('books', book);
       for (const e of list) {
         e.bookIds = e.bookIds || []; if (!e.bookIds.includes(book.id)) e.bookIds.push(book.id);
@@ -218,6 +219,22 @@ function newBookIdeasHtml() {
     <div class="ideas" id="nbideas">${list.map((x, i) => `<button class="idea" data-nb="${i}"><span class="serif">${esc(x.t)}</span><span>${esc(x.s)}</span></button>`).join('')}</div>`;
 }
 
+// ---------- dates on book pages: off, the date, or the date and time ----------
+// Story books read like a book without them; a year book is easier to follow with them.
+function bookDates(b) { return b.dates || (/^(19|20)\d\d$/.test((b.name || '').trim()) ? 'date' : 'none'); }
+function pageDate(b, e) {
+  const m = bookDates(b); if (m === 'none') return '';
+  let s = fmtLong(e.date);
+  if (m === 'datetime' && e.createdAt) s += ' · ' + new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `<p class="pdate">${s}</p>`;
+}
+const DATE_OPTS = [['none', 'No dates'], ['date', 'Date'], ['datetime', 'Date and time']];
+const datesChips = (b) => `<div class="chips" id="bdates" role="group" aria-label="Dates on the pages">${DATE_OPTS.map(([k, t]) => `<button class="chip" data-dt="${k}" aria-pressed="${bookDates(b) === k}">${t}</button>`).join('')}</div>`;
+function bindDatesChips(b, after) {
+  const box = $app.querySelector('#bdates'); if (!box) return;
+  box.onclick = async (ev) => { const c = ev.target.closest('[data-dt]'); if (!c) return; b.dates = c.dataset.dt; await DB.put('books', b); after(); };
+}
+
 // ---------- preview: the book page by page, before printing ----------
 async function renderPreview(id) {
   const b = bookById(id); if (!b) return go('#/books');
@@ -229,7 +246,7 @@ async function renderPreview(id) {
   const entryPage = async (e) => {
     const imgs = [];
     for (const m of (await DB.mediaFor(e.id)).filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
-    return `<p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${imgs.length ? `<div class="pv-imgs">${imgs.slice(0, 2).join('')}</div>` : ''}<div class="pv-body">${esc(e.body)}</div>${imgs.length > 2 ? `<p class="small muted">+ ${imgs.length - 2} more photo${imgs.length === 3 ? '' : 's'}</p>` : ''}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
+    return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${imgs.length ? `<div class="pv-imgs">${imgs.slice(0, 2).join('')}</div>` : ''}<div class="pv-body">${esc(e.body)}</div>${imgs.length > 2 ? `<p class="small muted">+ ${imgs.length - 2} more photo${imgs.length === 3 ? '' : 's'}</p>` : ''}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
   };
   for (const c of shown) {
     pages.push(`<div class="pv-chap"><span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
@@ -245,6 +262,7 @@ async function renderPreview(id) {
     <p class="small muted" style="margin:0 0 10px">Swipe or use the arrows to turn the pages. This is how your book will print.</p>
     <div class="pv-stage"><div class="pv-page" id="pvp"></div></div>
     <div class="row pv-nav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><span class="small muted" id="pvn" style="flex:1;text-align:center"></span><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div>
+    <p class="lbl" style="text-align:center;margin:10px 0 4px">Dates on the pages</p><div style="display:flex;justify-content:center">${datesChips(b)}</div>
     <div class="chips" style="justify-content:center;margin:8px 0"><button class="chip" data-go="#/book/${b.id}">Change what’s in it</button><button class="chip" id="pvarr">Arrange chapters</button></div>
     <button class="btn block" data-go="#/print/${b.id}">Looks good. Save as PDF</button>
     <p class="small muted" style="text-align:center;margin:10px 0 0">The PDF can be printed at home or by a print shop, or put into Canva if you want to design it further.</p>
@@ -254,6 +272,7 @@ async function renderPreview(id) {
   const turn = (d) => { const n = Math.max(0, Math.min(pages.length - 1, i + d)); if (n !== i) { i = n; show(); } };
   $app.querySelector('#pvprev').onclick = () => turn(-1); $app.querySelector('#pvnext').onclick = () => turn(1);
   $app.querySelector('#pvarr').onclick = () => chaptersSheet(b);
+  bindDatesChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   let sx = null;
   page.addEventListener('pointerdown', (e) => { sx = e.clientX; });
   page.addEventListener('pointerup', (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); });
