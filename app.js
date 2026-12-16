@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.11';
+const VERSION = '0.4.12';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -150,6 +150,7 @@ async function load() {
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
+  S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
 async function saveEntry(e) {
@@ -736,6 +737,35 @@ async function bindArt(box, list, redraw) {
     });
   };
 }
+// Questions a grown-up writes for their children. Asked before the built-in ones; "Ask it now" shows it straight away.
+let kidNextQ = null;
+function ownQuestionsSheet(p) {
+  const kids = children();
+  let forWho = p.id;
+  const listHtml = () => (S.kidQs || []).length ? `<p class="lbl" style="margin-top:16px">Your questions</p>${S.kidQs.map(k => `<div class="ownq"><span style="flex:1"><span>${esc(k.q)}</span><span class="small muted" style="display:block">${k.for ? 'For ' + esc((personById(k.for) || {}).name || '') : 'For everyone'}</span></span><button class="link small" data-now="${k.id}">Ask now</button><button class="iconbtn" data-rmq="${k.id}" aria-label="Remove this question">×</button></div>`).join('')}` : '';
+  sheet(`<h2>${H('Your own question')}</h2>
+    <p class="muted small" style="margin:4px 0 10px">Type something you want to ask. It’s asked before the built-in questions, and the answer is saved in their book.</p>
+    <label class="field"><span>Question</span><input id="oq" maxlength="140" placeholder="e.g. What did you dream about last night?"></label>
+    ${kids.length > 1 ? `<p class="small muted" style="margin:0 0 6px">Who is it for?</p><div class="chips" id="oqw">${kids.map(c => `<button class="chip" data-w="${c.id}" aria-pressed="${c.id === p.id}">${esc(c.name)}</button>`).join('')}<button class="chip" data-w="" aria-pressed="false">Everyone</button></div>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn ghost" data-save>Save for later</button><button class="btn" data-now1>Ask ${esc(p.name)} now</button></div>
+    <div id="oql">${listHtml()}</div>
+    <button class="link" data-x style="margin-top:10px">Close</button>`, (el, close) => {
+    const w = el.querySelector('#oqw');
+    w && (w.onclick = (e) => { const c = e.target.closest('[data-w]'); if (!c) return; forWho = c.dataset.w; w.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c)); });
+    const add = async () => {
+      const q = el.querySelector('#oq').value.trim(); if (!q) { el.querySelector('#oq').focus(); return null; }
+      const k = { id: uid(), q: /[?.!]$/.test(q) ? q : q + '?', for: forWho, createdAt: new Date().toISOString() };
+      S.kidQs = [...(S.kidQs || []), k]; await DB.setMeta('kidQs', S.kidQs); return k;
+    };
+    el.querySelector('[data-save]').onclick = async () => { const k = await add(); if (!k) return; el.querySelector('#oq').value = ''; el.querySelector('#oql').innerHTML = listHtml(); toast('Saved. It will be asked next.'); };
+    el.querySelector('[data-now1]').onclick = async () => { const k = await add(); if (!k) return; close(); kidNextQ = { pid: p.id, q: k.q }; renderKids(p.id); };
+    el.querySelector('#oql').onclick = async (e) => {
+      const n = e.target.closest('[data-now]'); if (n) { const k = S.kidQs.find(x => x.id === n.dataset.now); close(); kidNextQ = { pid: p.id, q: k.q }; renderKids(p.id); return; }
+      const r = e.target.closest('[data-rmq]'); if (r) { S.kidQs = S.kidQs.filter(x => x.id !== r.dataset.rmq); await DB.setMeta('kidQs', S.kidQs); el.querySelector('#oql').innerHTML = listHtml(); }
+    };
+    el.querySelector('[data-x]').onclick = close;
+  });
+}
 async function renderKids(arg) {
   document.body.dataset.kids = '1';
   const exit = `<button class="link small" id="gexit" style="font-size:13px">Grown-up exit</button>`;
@@ -794,8 +824,12 @@ async function renderKids(arg) {
   }
   const p = personById(arg); if (!p) return go('#/kids');
   const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).flatMap(e => [e.title, e.prompt]));
+  // Your own questions for this child come first, then the built-in ones.
+  const mine = (S.kidQs || []).filter(k => !k.for || k.for === p.id).map(k => ({ q: k.q, draw: k.q, own: true }));
+  const forced = kidNextQ && kidNextQ.pid === p.id ? { q: kidNextQ.q, draw: kidNextQ.q, own: true } : null; kidNextQ = null;
+  const mineLeft = mine.filter(k => !asked.has(k.q));
   const left = KID_QS.filter(k => !asked.has(k.q) && !asked.has(k.draw));
-  const kq = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
+  const kq = forced || (mineLeft.length ? mineLeft[0] : left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)]);
   const draw = !!kq.d;
   let qn = draw ? kq.draw : kq.q; // what the child sees, and the memory's title
   $app.innerHTML = `<main class="screen full" style="text-align:center">
@@ -804,7 +838,7 @@ async function renderKids(arg) {
     <h1 id="kq" style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
     <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
-    <button class="link" id="skipq" style="margin-top:10px">Another question</button>
+    <div class="row" style="justify-content:center;gap:18px;margin-top:10px"><button class="link" id="skipq">Another question</button><button class="link" id="ownq">${icon('plus', 16)} Ask my own question</button></div>
     <div id="krecs" style="text-align:left"></div>
     <div id="kart" style="text-align:left"></div>
   </main>
@@ -894,6 +928,7 @@ async function renderKids(arg) {
   const ask = (t) => { qn = t; $app.querySelector('#kq').textContent = t; };
   $app.querySelector('#mVoice').onclick = () => { ask(kq.q); voiceUI(); }; $app.querySelector('#mDraw').onclick = () => { ask(kq.draw); drawUI(); }; $app.querySelector('#mType').onclick = () => { ask(kq.q); typeUI(); };
   $app.querySelector('#skipq').onclick = () => renderKids(p.id);
+  $app.querySelector('#ownq').onclick = () => ownQuestionsSheet(p);
   draw ? drawUI() : voiceUI();
 }
 
@@ -1405,7 +1440,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }

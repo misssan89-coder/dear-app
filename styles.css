@@ -341,3 +341,4 @@ body[data-kids] .screen.full{padding-bottom:96px}
 .babybox .seg.mini button{white-space:nowrap;padding:0 9px}
 .babybox #wlb input{width:56px;padding:0 6px;text-align:center}
 .babybox #wlb,.babybox #wkg{flex:1 1 auto;min-width:0}
+.ownq{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--linen)}
