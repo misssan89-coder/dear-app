@@ -1,8 +1,8 @@
-// dear; — trial web app. Everything is stored on this device only.
+// dear; — trial web app. Everything is stored on this device only, encrypted (see vault.js).
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -121,7 +121,7 @@ const hasContent = (e) => (e.title || '').trim() || (e.body || '').trim() || e.m
 
 // ---------- data ----------
 async function load() {
-  const [entries, books, people, media] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media')]);
+  const [entries, books, people, media] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media', { meta: true })]);
   const counts = {}, firstPhoto = {};
   media.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
   for (const m of media) {
@@ -160,6 +160,7 @@ window.addEventListener('hashchange', route);
 
 async function route() {
   if (writer && !location.hash.startsWith('#/write')) await closeWriter();
+  if (!Vault.unlocked) return Vault.exists ? renderUnlock() : renderLockSetup();
   const h = location.hash || '#/home';
   const [, name, arg] = h.split('/');
   if (!S.onboarded && name !== 'welcome') return go('#/welcome');
@@ -266,7 +267,7 @@ function renderWelcome(step) {
       <div class="wm" style="font-size:52px;margin-left:-3px">dea<span class="it" style="letter-spacing:0">r</span>;</div>
       <div class="serif" style="font-size:24px;margin-top:8px">For everything you hold dear.</div>
       <label class="field" style="margin-top:40px"><span>What should we call you?</span><input id="nm" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your first name"></label>
-      <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only, not online. Use Settings → Export everything now and then to keep a copy.</div>
+      <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is locked with your passphrase and saved on this phone only, not online. Use Settings → Export a locked backup now and then to keep a copy.</div>
     </div>
     <button class="btn block" id="next" style="margin-top:24px">Continue</button>
     <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup</button><input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
@@ -573,7 +574,7 @@ function renderBooks() {
       <button class="cover add" id="addbook">+ New book</button>
     </div>
     <p class="lbl">Print or export</p>
-    <div class="card"><p style="margin:0 0 8px">Printing books isn’t in this trial yet. You can export everything as a file in Settings.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
+    <div class="card"><p style="margin:0 0 8px">Printing books isn’t in this trial yet. You can export everything as a file in Settings.</p><button class="btn ghost" data-go="#/settings">Export a backup</button></div>
   </main>${tabs('books')}`;
   $app.querySelector('#addbook').onclick = () => bookSheet();
 }
@@ -671,14 +672,204 @@ function renderPerson(id) {
   $app.querySelector('#edit').onclick = () => personSheet(p);
 }
 
+// ---------- the lock ----------
+const LOCK_AFTER = 5 * 60000; // lock when dear; has been in the background this long
+const MIN_PASS = 10;
+let hiddenAt = 0;
+const ERR = 'class="small" role="alert" style="color:#8A3B2E;min-height:1.2em;margin:4px 0 8px"';
+// A hidden username lets password managers save the passphrase under "dear;".
+const PM_USER = '<input type="text" name="username" value="dear;" autocomplete="username" class="sr" tabindex="-1" aria-hidden="true">';
+
+async function afterUnlock() { await DB.sealOldRecords(); await load(); route(); }
+
+function checkNewPass(a, b) {
+  if (a.length < MIN_PASS) return `Use at least ${MIN_PASS} characters.`;
+  if (a !== b) return 'The two don’t match. Type them again.';
+  return '';
+}
+
+async function renderLockSetup() {
+  let existing = 0;
+  try { existing = (await DB.all('entries')).length; } catch (_) {}
+  $app.innerHTML = `<main class="screen full">
+    <div class="wm" style="font-size:36px;margin:24px 0 0">dear;</div>
+    <h1 style="margin:16px 0 8px">${H('First, a lock for your memories.')}</h1>
+    <p class="muted">Everything in dear; is locked on this phone with a passphrase only you know. Without it, nobody can read your memories, not even us.</p>
+    ${existing ? `<div class="note"><b>The ${existing} memor${existing === 1 ? 'y' : 'ies'} already here will be locked too.</b> It takes a moment.</div>` : ''}
+    <form id="f">${PM_USER}
+      <label class="field"><span>Passphrase</span><input id="p1" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>Type it again</span><input id="p2" type="password" autocomplete="new-password" required></label>
+      <p class="small muted" style="margin:0 0 4px">At least ${MIN_PASS} characters. Three or four everyday words work well, like <i>teapot river tuesday garden</i>.</p>
+      <p id="err" ${ERR}></p>
+      <button class="btn block" id="go">Lock my memories</button>
+    </form>
+  </main>`;
+  const q = (x) => $app.querySelector(x);
+  q('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const a = q('#p1').value, problem = checkNewPass(a, q('#p2').value);
+    if (problem) { q('#err').textContent = problem; return; }
+    q('#go').disabled = true; q('#go').textContent = 'Locking…';
+    try {
+      const { record, code } = await Vault.create(a);
+      await DB.setMeta('vault', record);
+      await DB.sealOldRecords();
+      renderRecoveryCode(code, afterUnlock);
+    } catch (err) { q('#err').textContent = 'Couldn’t set the lock: ' + err.message; q('#go').disabled = false; q('#go').textContent = 'Lock my memories'; }
+  };
+}
+
+function renderRecoveryCode(code, done) {
+  $app.innerHTML = `<main class="screen full">
+    <h1 style="margin:24px 0 8px">${H('Your recovery code')}</h1>
+    <p class="muted">If you ever forget your passphrase, this code is the only other way in. dear; can’t reset it for you.</p>
+    <div class="card" style="text-align:center;padding:20px 12px"><code class="rcode">${code.split('-').slice(0, 3).join('-')}-<br>${code.split('-').slice(3).join('-')}</code></div>
+    <div style="text-align:center;margin-top:8px"><button class="btn ghost" id="copy">Copy</button></div>
+    <p class="small muted">Write it down and keep it with your important papers, or save it in your password manager. Don’t keep it only on this phone.</p>
+    <label class="row small" style="margin:18px 0;gap:10px;justify-content:flex-start;align-items:center"><input type="checkbox" id="ok" style="width:22px;height:22px;flex:none"> I’ve saved my recovery code somewhere safe</label>
+    <button class="btn block" id="go" disabled>Continue</button>
+  </main>`;
+  const q = (x) => $app.querySelector(x);
+  q('#copy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Copied'); } catch (_) { toast('Couldn’t copy. Write it down instead.'); } };
+  q('#ok').onchange = () => { q('#go').disabled = !q('#ok').checked; };
+  q('#go').onclick = () => done();
+}
+
+function renderUnlock() {
+  $app.innerHTML = `<main class="screen full" style="display:flex;flex-direction:column;min-height:100dvh">
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:center">
+      <div class="wm" style="font-size:52px;margin-left:-3px">dea<span class="it" style="letter-spacing:0">r</span>;</div>
+      <div class="serif" style="font-size:24px;margin-top:8px">Your memories are locked.</div>
+      <form id="f" style="margin-top:32px">${PM_USER}
+        <label class="field"><span>Passphrase</span><input id="pw" type="password" autocomplete="current-password" required></label>
+        <p id="err" ${ERR}></p>
+        <button class="btn block" id="go">Unlock</button>
+      </form>
+      <div style="text-align:center;margin-top:8px"><button class="link" id="forgot">I forgot my passphrase</button></div>
+    </div>
+  </main>`;
+  const q = (x) => $app.querySelector(x);
+  q('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    q('#go').disabled = true; q('#go').textContent = 'Unlocking…'; q('#err').textContent = '';
+    const ok = await Vault.unlock(q('#pw').value);
+    if (ok) return afterUnlock();
+    q('#go').disabled = false; q('#go').textContent = 'Unlock';
+    q('#err').textContent = 'That passphrase didn’t open it. Check caps lock and try again.';
+    q('#pw').select();
+  };
+  q('#forgot').onclick = recoverySheet;
+}
+
+function recoverySheet() {
+  sheet(`<h2>${H('Use your recovery code')}</h2>
+    <p class="muted small">Type the code you saved when you set up the lock, then choose a new passphrase.</p>
+    <form id="rf">${PM_USER}
+      <label class="field"><span>Recovery code</span><input id="rc" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" required></label>
+      <label class="field"><span>New passphrase</span><input id="n1" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>Type it again</span><input id="n2" type="password" autocomplete="new-password" required></label>
+      <p id="rerr" ${ERR}></p>
+      <button class="btn block" id="rgo">Unlock and save</button>
+    </form>
+    <p class="small muted" style="margin-top:18px">Lost both? Your memories can’t be opened without one of them. You can restore a backup made with a passphrase you remember, after starting again.</p>
+    <button class="btn danger block" id="wipe">Delete everything and start again</button>`,
+  (el, close) => {
+    const q = (x) => el.querySelector(x);
+    q('#rf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const a = q('#n1').value, problem = checkNewPass(a, q('#n2').value);
+      if (problem) { q('#rerr').textContent = problem; return; }
+      q('#rgo').disabled = true; q('#rgo').textContent = 'Checking…';
+      const r = await Vault.rekey(q('#rc').value, { passphrase: a });
+      if (!r) { q('#rerr').textContent = 'That code didn’t open it. Check each group of four.'; q('#rgo').disabled = false; q('#rgo').textContent = 'Unlock and save'; return; }
+      await DB.setMeta('vault', r.record);
+      await Vault.unlock(a); close(); toast('New passphrase saved'); afterUnlock();
+    };
+    q('#wipe').onclick = async () => {
+      close();
+      if (!(await confirmSheet('Delete everything?', 'Every locked memory, photo, voice note, book and person on this phone will be deleted for good. This can’t be undone.', 'Delete everything', true))) return;
+      await wipeAll();
+    };
+  });
+}
+
+async function wipeAll() {
+  await DB.wipe(); urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
+  Vault.lock(); Vault.setRecord(null);
+  S = { entries: [], books: [], people: [], name: '', lastExport: null, onboarded: false };
+  go('#/welcome');
+}
+
+async function lockNow() {
+  if (!Vault.unlocked) return;
+  if (writer) await closeWriter();
+  Vault.lock(); urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
+  document.querySelectorAll('.sheet-bg').forEach(x => x.remove());
+  S = { entries: [], books: [], people: [], name: '', lastExport: null, onboarded: S.onboarded };
+  route();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+  else if (hiddenAt && Date.now() - hiddenAt > LOCK_AFTER) { hiddenAt = 0; lockNow(); }
+});
+
+// Asks for the passphrase or recovery code of a backup made with a different lock.
+function askBackupKey(j) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const close = sheet(`<h2>${H('Unlock this backup')}</h2>
+      <p class="muted small">This backup was locked on ${fmtShort(j.exportedAt.slice(0, 10))} with a different passphrase. Type that passphrase, or the recovery code from then.</p>
+      <form id="bf"><label class="field"><span>Passphrase or recovery code</span><input id="bp" type="password" autocomplete="off" required></label>
+      <p id="berr" ${ERR}></p>
+      <div class="row"><button type="button" class="btn ghost" id="bno">Cancel</button><button class="btn" id="bgo">Unlock</button></div></form>`,
+    (el, closeIt) => {
+      const q = (x) => el.querySelector(x);
+      q('#bno').onclick = () => { settled = true; closeIt(); resolve(null); };
+      q('#bf').onsubmit = async (ev) => {
+        ev.preventDefault(); q('#bgo').disabled = true; q('#berr').textContent = '';
+        const k = await Vault.openOther(j.vault, q('#bp').value);
+        q('#bgo').disabled = false;
+        if (!k) { q('#berr').textContent = 'That didn’t open it. Try again.'; return; }
+        settled = true; closeIt(); resolve(k);
+      };
+    });
+    // Tapping outside the sheet also cancels.
+    const bg = document.querySelector('.sheet-bg:last-of-type');
+    if (bg) new MutationObserver((_, obs) => { if (!bg.isConnected) { obs.disconnect(); if (!settled) resolve(null); } }).observe(document.body, { childList: true });
+    void close;
+  });
+}
+
 // ---------- settings, export, restore ----------
 const extFor = (mime, kind) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/aac': 'aac' }[(mime || '').split(';')[0]] || (kind === 'voice' ? 'm4a' : 'jpg'));
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'memory';
+const mediaMetaOf = (m, file) => ({ id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name || null, seconds: m.seconds || null, createdAt: m.createdAt, file });
 
-async function buildExport() {
+// The usual backup: everything inside is encrypted with your lock, so it is safe
+// to keep in iCloud Drive or Google Drive. It opens in dear; with the passphrase
+// or recovery code that was set when it was made.
+async function buildLockedExport() {
+  const [entries, books, people, metas] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media', { meta: true })]);
+  const files = [];
+  const mediaMeta = metas.map(m => mediaMetaOf(m, `media/${m.id}.locked`));
+  for (const m of metas) { // one at a time, so big libraries don't fill memory twice over
+    const full = await DB.get('media', m.id);
+    files.push({ name: `media/${m.id}.locked`, data: await Vault.seal(new Uint8Array(await full.blob.arrayBuffer())) });
+  }
+  const j = { app: 'dear;', format: 2, locked: true, version: VERSION, exportedAt: new Date().toISOString(), keyId: Vault.keyId, vault: Vault.record,
+    counts: { entries: entries.length, media: metas.length, books: books.length, people: people.length },
+    data: await Vault.sealJSON({ name: S.name, entries, books, people, media: mediaMeta }) };
+  files.unshift({ name: 'dear-backup.json', data: JSON.stringify(j) });
+  files.push({ name: 'README.txt', data: `dear; locked backup, ${new Date().toLocaleString('en-GB')}\n\nEverything in this file is encrypted. Only dear; can open it, with the passphrase you used when you made it, or your recovery code.\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
+  return { blob: await Zip.create(files), counts: j.counts };
+}
+
+// A readable copy: plain text and the original photos, for printing or moving
+// to another app. Not encrypted.
+async function buildReadableExport() {
   const [entries, books, people, media] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media')]);
   const files = [];
-  const mediaMeta = media.map(m => ({ id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name || null, seconds: m.seconds || null, createdAt: m.createdAt, file: `media/${m.id}.${extFor(m.mime, m.kind)}` }));
+  const mediaMeta = media.map(m => mediaMetaOf(m, `media/${m.id}.${extFor(m.mime, m.kind)}`));
   const data = { app: 'dear;', format: 1, version: VERSION, exportedAt: new Date().toISOString(), name: S.name, entries, books, people, media: mediaMeta };
   files.push({ name: 'dear-backup.json', data: JSON.stringify(data, null, 2) });
   const bName = (id) => (books.find(b => b.id === id) || {}).name;
@@ -693,30 +884,44 @@ async function buildExport() {
     files.push({ name: `entries/${e.date} ${safeName(e.title || (e.body || '').split('\n')[0] || 'memory')} ${e.id.slice(0, 4)}.txt`, data: txt + '\n' });
   }
   for (const m of media) files.push({ name: `media/${m.id}.${extFor(m.mime, m.kind)}`, data: m.blob });
-  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nmedia/    the original photos and voice recordings\ndear-backup.json  everything else (books, people, dates, moods), used to restore into dear;\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
+  files.push({ name: 'README.txt', data: `dear; readable copy, ${new Date().toLocaleString('en-GB')}\n\nThis copy is NOT encrypted. Anyone with this file can read it. Delete it once you have printed or moved what you need.\n\nentries/  every memory as plain text, one file each, by date\nmedia/    the original photos and voice recordings\ndear-backup.json  everything else (books, people, dates, moods), used to restore into dear;\n` });
   return { blob: await Zip.create(files), counts: { entries: entries.length, media: media.length } };
 }
 
-async function readBackup(file) {
+// Opens a backup of either kind. Returns null if the person cancels.
+async function openBackup(file) {
   const z = await Zip.read(file);
   const json = z.get('dear-backup.json');
   if (!json) throw new Error('This isn’t a dear; backup file.');
-  const data = JSON.parse(new TextDecoder().decode(json));
-  if (data.app !== 'dear;') throw new Error('This isn’t a dear; backup file.');
-  const missing = data.media.filter(m => !z.get(m.file));
-  return { z, data, missing };
+  const j = JSON.parse(new TextDecoder().decode(json));
+  if (j.app !== 'dear;') throw new Error('This isn’t a dear; backup file.');
+  if (j.format === 1) {
+    return { data: j, exportedAt: j.exportedAt, locked: false, missing: j.media.filter(m => !z.get(m.file)), bytes: async (m) => z.get(m.file) };
+  }
+  if (j.format !== 2) throw new Error('This backup was made by a newer dear;. Update the app first.');
+  let open;
+  if (j.keyId === Vault.keyId) open = { json: Vault.openJSON, bytes: Vault.open };
+  else {
+    const k = await askBackupKey(j);
+    if (!k) return null;
+    open = { json: (s) => Vault.openJSONWith(k, s), bytes: (b) => Vault.openWith(k, b) };
+  }
+  const data = await open.json(j.data);
+  return { data, exportedAt: j.exportedAt, locked: true, missing: data.media.filter(m => !z.get(m.file)), bytes: (m) => open.bytes(z.get(m.file)) };
 }
 
 async function restoreFrom(f) {
   try {
-    const { z, data, missing } = await readBackup(f);
+    const b = await openBackup(f);
+    if (!b) return;
+    const { data, missing } = b;
     if (missing.length) { toast(`${missing.length} files are missing from this backup.`); return; }
-    if (!(await confirmSheet('Restore this backup?', `It adds ${data.entries.length} memories from ${fmtShort(data.exportedAt.slice(0, 10))}. Memories already on this phone are kept; if the same memory is in both, the backup’s version is used.`, 'Restore'))) return;
-    for (const b of data.books) await DB.put('books', b);
+    if (!(await confirmSheet('Restore this backup?', `It adds ${data.entries.length} memories from ${fmtShort(b.exportedAt.slice(0, 10))}. Memories already on this phone are kept; if the same memory is in both, the backup’s version is used. Everything is locked with your current passphrase.`, 'Restore'))) return;
+    for (const x of data.books) await DB.put('books', x);
     for (const p of data.people) await DB.put('people', p);
     for (const e of data.entries) await DB.put('entries', e);
     for (const m of data.media) {
-      const bytes = z.get(m.file);
+      const bytes = await b.bytes(m);
       await DB.put('media', { id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name, seconds: m.seconds, createdAt: m.createdAt, blob: new Blob([bytes], { type: m.mime }) });
     }
     if (data.name && !S.name) await DB.setMeta('name', data.name);
@@ -725,15 +930,55 @@ async function restoreFrom(f) {
   } catch (err) { toast(err.message); }
 }
 
+function passSheet(title, text, fields, action, onDone) {
+  sheet(`<h2>${H(title)}</h2><p class="muted small">${esc(text)}</p>
+    <form id="sf">${PM_USER}
+      <label class="field"><span>Current passphrase</span><input id="cur" type="password" autocomplete="current-password" required></label>
+      ${fields ? `<label class="field"><span>New passphrase</span><input id="n1" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>Type it again</span><input id="n2" type="password" autocomplete="new-password" required></label>` : ''}
+      <p id="serr" ${ERR}></p>
+      <div class="row"><button type="button" class="btn ghost" id="sno">Cancel</button><button class="btn" id="sgo">${esc(action)}</button></div>
+    </form>`,
+  (el, close) => {
+    const q = (x) => el.querySelector(x);
+    q('#sno').onclick = close;
+    q('#sf').onsubmit = async (ev) => {
+      ev.preventDefault();
+      let opts = { renewCode: true };
+      if (fields) {
+        const problem = checkNewPass(q('#n1').value, q('#n2').value);
+        if (problem) { q('#serr').textContent = problem; return; }
+        opts = { passphrase: q('#n1').value };
+      }
+      q('#sgo').disabled = true; q('#serr').textContent = '';
+      const r = await Vault.rekey(q('#cur').value, opts);
+      q('#sgo').disabled = false;
+      if (!r) { q('#serr').textContent = 'That isn’t your current passphrase.'; return; }
+      await DB.setMeta('vault', r.record);
+      close(); onDone(r);
+    };
+  });
+}
+
 async function renderSettings() {
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
-  const media = await DB.all('media');
+  const media = await DB.all('media', { meta: true });
   const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
   $app.innerHTML = `<main class="screen">
     ${header('Settings & privacy', { back: 'Back' })}
     <p class="lbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label></div>
+    <p class="lbl">Lock</p>
+    <div class="card">
+      <div class="list-row"><span>Memories, photos and voice notes</span><span class="muted">Encrypted</span></div>
+      <div class="list-row"><span>Locks itself after</span><span class="muted">5 minutes away</span></div>
+      <div class="list-row"><span>Lock set up</span><span class="muted">${Vault.record && Vault.record.createdAt ? fmtShort(Vault.record.createdAt.slice(0, 10)) : '—'}</span></div>
+    </div>
+    <button class="btn ghost block" style="margin-top:14px" id="locknow">Lock now</button>
+    <button class="btn ghost block" style="margin-top:10px" id="chpass">Change passphrase</button>
+    <button class="btn ghost block" style="margin-top:10px" id="newcode">Make a new recovery code</button>
+    <p class="small muted" style="margin:6px 0 0">Backups you made before a change still open with the passphrase or recovery code you had then.</p>
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
@@ -742,18 +987,20 @@ async function renderSettings() {
       <div class="list-row"><span>Protected from clean-up</span><span class="muted">${persisted ? 'Yes' : (isStandalone() ? 'Asked' : 'Open from Home Screen')}</span></div>
       <div class="list-row"><span>Last exported</span><span class="muted">${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'Never'}</span></div>
     </div>
-    <div class="note" style="margin-top:10px"><b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so export a copy now and then and keep it in iCloud Drive or Google Drive.</div>
-    <button class="btn block" style="margin-top:14px" id="export">Export everything</button>
-    <p class="small muted" style="margin:6px 0 0">One .zip file: every memory as plain text, the original photos and recordings, and a file dear; can restore from. It opens on any computer.</p>
+    <div class="note" style="margin-top:10px"><b>Locked and saved on this phone only.</b> Nothing is sent anywhere. If you lose this phone or delete the app, your memories go with it, so export a locked backup now and then and keep it in iCloud Drive or Google Drive.</div>
+    <button class="btn block" style="margin-top:14px" id="export">Export a locked backup</button>
+    <p class="small muted" style="margin:6px 0 0">One .zip file. Everything inside is encrypted, so it’s safe to keep in the cloud. It opens in dear; with your passphrase or recovery code.</p>
+    <button class="btn ghost block" style="margin-top:14px" id="exportplain">Export a readable copy</button>
+    <p class="small muted" style="margin:6px 0 0">Plain text and the original photos and recordings, for printing or moving to another app. Not encrypted: delete it when you’re done.</p>
     <button class="btn ghost block" style="margin-top:14px" id="check">Practise a restore</button>
-    <p class="small muted" style="margin:6px 0 0">Choose an export file. dear; checks every memory and photo opens, without changing anything.</p>
+    <p class="small muted" style="margin:6px 0 0">Choose a backup. dear; checks every memory and photo opens, without changing anything.</p>
     <input type="file" id="chkfile" accept=".zip,application/zip" class="sr">
     <button class="btn ghost block" style="margin-top:14px" id="restore">Restore from a backup</button>
     <input type="file" id="resfile" accept=".zip,application/zip" class="sr">
     <p class="lbl">About this trial</p>
     <div class="card small">
-      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: Kids mode, teen mode, sealed letters, handover, printing books, automatic backups, Face ID and AI prompts.</p>
-      <p class="muted" style="margin:0">Fonts are built in, so dear; works offline and never contacts Google.</p>
+      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: Kids mode, teen mode, sealed letters, handover, printing books, automatic backups, sharing with family, Face ID and AI prompts.</p>
+      <p class="muted" style="margin:0">Encryption uses your browser’s built-in Web Crypto (AES-256). Fonts are built in, so dear; works offline and never contacts Google.</p>
     </div>
     <p class="lbl">Start again</p>
     <button class="btn danger block" id="wipe">Delete everything on this phone</button>
@@ -761,47 +1008,57 @@ async function renderSettings() {
   </main>`;
   const q = (s) => $app.querySelector(s);
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
-  q('#export').onclick = async () => {
-    const btn = q('#export'); btn.disabled = true; btn.textContent = 'Preparing…';
+  q('#locknow').onclick = lockNow;
+  q('#chpass').onclick = () => passSheet('Change passphrase', 'Your memories stay as they are. Only the passphrase that opens them changes.', true, 'Change', () => toast('New passphrase saved'));
+  q('#newcode').onclick = () => passSheet('New recovery code', 'Your old recovery code stops working on this phone once you have the new one.', false, 'Make code', (r) => renderRecoveryCode(r.code, () => go('#/settings')));
+  const doExport = async (btn, plain) => {
+    const label = btn.textContent;
+    if (plain && !(await confirmSheet('Export a readable copy?', 'This file is not encrypted. Anyone who gets it can read every memory and see every photo. Keep it off shared and cloud folders, and delete it when you’re done.', 'Export readable copy'))) return;
+    btn.disabled = true; btn.textContent = 'Preparing…';
     try {
-      const { blob, counts } = await buildExport();
-      const fname = `dear-export-${today()}.zip`;
+      const { blob, counts } = plain ? await buildReadableExport() : await buildLockedExport();
+      const fname = `dear-${plain ? 'readable' : 'backup'}-${today()}.zip`;
       const file = new File([blob], fname, { type: 'application/zip' });
       let shared = false;
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'dear; export' }); shared = true; }
-        catch (err) { if (err.name === 'AbortError') { btn.disabled = false; btn.textContent = 'Export everything'; return; } }
+        try { await navigator.share({ files: [file], title: plain ? 'dear; readable copy' : 'dear; backup' }); shared = true; }
+        catch (err) { if (err.name === 'AbortError') { btn.disabled = false; btn.textContent = label; return; } }
       }
       if (!shared) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-      const now = new Date().toISOString(); await DB.setMeta('lastExport', now); S.lastExport = now;
+      if (!plain) { const now = new Date().toISOString(); await DB.setMeta('lastExport', now); S.lastExport = now; }
       toast(`Exported ${counts.entries} memories and ${counts.media} files`);
       renderSettings();
-    } catch (err) { toast('Export failed: ' + err.message); btn.disabled = false; btn.textContent = 'Export everything'; }
+    } catch (err) { toast('Export failed: ' + err.message); btn.disabled = false; btn.textContent = label; }
   };
+  q('#export').onclick = () => doExport(q('#export'), false);
+  q('#exportplain').onclick = () => doExport(q('#exportplain'), true);
   q('#check').onclick = () => q('#chkfile').click();
   q('#chkfile').onchange = async (ev) => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
     try {
-      const { data, missing } = await readBackup(f);
-      sheet(`<h2>${H(missing.length ? 'Something’s missing' : 'Your backup works')}</h2>
-        <p>${data.entries.length} memories, ${data.media.length} photos and voice notes, ${data.books.length} books and ${data.people.length} people, from ${fmtShort(data.exportedAt.slice(0, 10))}.</p>
-        <p class="muted">${missing.length ? `${missing.length} file${missing.length > 1 ? 's are' : ' is'} missing from it. Make a new export.` : 'Every file opened and matched its check. Nothing in your journal changed.'}</p>
+      const b = await openBackup(f);
+      if (!b) return;
+      const { data, missing } = b;
+      let damaged = 0;
+      for (const m of data.media) { if (missing.includes(m)) continue; try { await b.bytes(m); } catch (_) { damaged++; } }
+      const bad = missing.length + damaged;
+      sheet(`<h2>${H(bad ? 'Something’s missing' : 'Your backup works')}</h2>
+        <p>${data.entries.length} memories, ${data.media.length} photos and voice notes, ${data.books.length} books and ${data.people.length} people, from ${fmtShort(b.exportedAt.slice(0, 10))}${b.locked ? ', locked' : ', not encrypted'}.</p>
+        <p class="muted">${bad ? `${bad} file${bad > 1 ? 's are' : ' is'} missing or damaged. Make a new backup.` : 'Every file opened and matched its check. Nothing in your journal changed.'}</p>
         <button class="btn block" data-x>Done</button>`, (el, close) => { el.querySelector('[data-x]').onclick = close; });
     } catch (err) { toast(err.message); }
   };
   q('#restore').onclick = () => q('#resfile').click();
   q('#resfile').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await restoreFrom(f); };
   q('#wipe').onclick = async () => {
-    if (!(await confirmSheet('Delete everything?', 'Every memory, photo, voice note, book and person on this phone will be deleted. Export first if you want to keep them. This can’t be undone.', 'Delete everything', true))) return;
-    await DB.wipe(); urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
-    S = { entries: [], books: [], people: [], name: '', lastExport: null, onboarded: false };
-    go('#/welcome');
+    if (!(await confirmSheet('Delete everything?', 'Every memory, photo, voice note, book and person on this phone will be deleted, and the lock with them. Export first if you want to keep them. This can’t be undone.', 'Delete everything', true))) return;
+    await wipeAll();
   };
 }
 
 // ---------- start ----------
 (async function start() {
-  try { await load(); } catch (err) {
+  try { Vault.setRecord(await DB.getMeta('vault', null)); if (!window.crypto || !crypto.subtle) throw new Error('This browser can’t encrypt. Open dear; over https in Safari or Chrome.'); } catch (err) {
     $app.innerHTML = `<main class="screen full"><h1>${H('Something went wrong')}</h1><p>dear; couldn’t open its storage on this phone. If you’re in Private Browsing, open it in a normal tab or from the Home Screen.</p><p class="small muted">${esc(err.message)}</p></main>`;
     return;
   }
