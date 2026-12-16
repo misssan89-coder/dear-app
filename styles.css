@@ -292,3 +292,9 @@ body[data-kids] .screen.full{padding-bottom:calc(var(--safe-bottom) + 100px)}
 .kspeak.on{background:#8A3B2E}
 .tabs button{min-width:56px}
 body:has(.pvscreen) .fab{display:none}
+/* voice notes: swipe left to delete */
+.vswipe{position:relative;touch-action:pan-y;border-radius:14px;overflow:hidden;background:var(--note)}
+.vswipe+.vswipe{margin-top:8px}
+.vswipe .vrow{position:relative;z-index:1}
+.vunder{position:absolute;inset:0;display:flex;align-items:center;justify-content:flex-end;padding-right:20px;font-size:14px;color:#8A3B2E;background:var(--note)}
+.vswipe.armed .vunder{background:#8A3B2E;color:#fff}
