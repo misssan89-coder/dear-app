@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.4';
+const VERSION = '0.4.5';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -139,7 +139,7 @@ async function load() {
   for (const e of entries) { e._mediaCount = counts[e.id] || 0; e._photo = firstPhoto[e.id] || null; e._voice = media.some(m => m.entryId === e.id && m.kind === 'voice'); }
   entries.sort(sortNewest);
   S.letters = entries.filter(e => e.kind === 'letter');
-  S.entries = entries.filter(e => e.kind !== 'letter');
+  S.entries = entries.filter(e => e.kind !== 'letter' && e.kind !== 'private'); // private entries live in private.js, locked
   S.books = books.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
   S.people = people.sort((a, b) => a.name.localeCompare(b.name));
   S.name = await DB.getMeta('name', '');
@@ -195,6 +195,7 @@ async function route() {
     case 'letter': return renderLetter(arg);
     case 'letters': return renderLetters();
     case 'kids': return renderKids(arg);
+    case 'private': return renderPrivate(arg);
     case 'print': return renderPrint(arg);
     default: return renderHome();
   }
@@ -400,7 +401,7 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'photos'}" data-go="#/journal/photos">Photos</button>
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
-    <button class="card" data-go="#/mood" style="width:100%;text-align:left;margin-top:10px;display:flex;justify-content:space-between;align-items:center;min-height:52px"><span>Moods &amp; goals</span><span class="muted small">Private</span></button>
+    <div class="row" style="margin-top:10px;gap:8px;align-items:stretch"><button class="card" data-go="#/mood" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center"><span>Moods &amp; goals</span><span class="muted small">Only you see these</span></button><button class="card" data-go="#/private" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🔒 Private</span><span class="muted small">Opens with a password</span></button></div>
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
@@ -857,6 +858,7 @@ async function renderWriter(arg) {
   } else {
     e = await DB.get('entries', idPart);
     if (!e) { toast('That memory could not be found.'); return go('#/home'); }
+    if (e.kind === 'private') return go('#/private');
   }
   const media = isNew ? [] : await DB.mediaFor(e.id);
   writer = { e, media, isNew, dirty: false, saved: !isNew, timer: null, rec: null };
@@ -1216,7 +1218,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
   files.push({ name: 'dear-backup.json', data: JSON.stringify(data, null, 2) });
   const bName = (id) => (books.find(b => b.id === id) || {}).name;
   const pName = (id) => (people.find(p => p.id === id) || {}).name;
-  for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const e of [...entries].filter(e => e.kind !== 'private').sort((a, b) => a.date.localeCompare(b.date))) {
     const mm = mediaMeta.filter(m => m.entryId === e.id);
     const head = e.kind === 'letter' ? `Letter to ${e.toPersonId ? (pName(e.toPersonId) || 'someone') : 'future me'}${e.sealed ? `, sealed until ${e.openOn}` : ''}\nWritten ` : '';
     const txt = [`${head}${fmtLong(e.date)}`, e.title ? `\n${e.title}\n` : '', e.body || '', '',
@@ -1227,12 +1229,13 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
     files.push({ name: `${e.kind === 'letter' ? 'letters' : 'entries'}/${e.date} ${safeName(e.title || (e.body || '').split('\n')[0] || 'memory')} ${e.id.slice(0, 4)}.txt`, data: txt + '\n' });
   }
   for (const m of media) files.push({ name: `media/${m.id}.${extFor(m.mime, m.kind)}`, data: m.blob });
-  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nletters/  letters, including sealed ones\nmedia/    the original photos, drawings and voice recordings\ndear-backup.json  everything else (books, people, dates, moods, goals), used to restore into dear;\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
+  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nletters/  letters, including sealed ones\nmedia/    the original photos, drawings and voice recordings\ndear-backup.json  everything else (books, people, dates, moods, goals), used to restore into dear;
+          Private entries are in it too, still locked with your Private password.\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
   return Zip.create(files);
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
@@ -1260,6 +1263,9 @@ async function restoreFrom(f) {
   try {
     const { z, data, missing } = await readBackup(f);
     if (missing.length) { toast(`${missing.length} files are missing from this backup.`); return; }
+    // Private entries only come across if they use the same Private password as this phone (or this phone has none yet).
+    const localVault = await DB.getMeta('privateVault', null), bv = (data.meta || {}).privateVault;
+    if (bv && localVault && localVault.salt !== bv.salt) { data.entries = data.entries.filter(e => e.kind !== 'private'); delete data.meta.privateVault; toast('Private entries in this backup use another password, so they were left out.'); }
     if (!(await confirmSheet('Restore this backup?', `It adds ${data.entries.length} memories from ${fmtShort(data.exportedAt.slice(0, 10))}. Memories already on this phone are kept; if the same memory is in both, the backup’s version is used.`, 'Restore'))) return;
     for (const b of data.books) await DB.put('books', b);
     for (const p of data.people) await DB.put('people', p);
