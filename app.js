@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.8';
+const VERSION = '0.4.9';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -198,6 +198,7 @@ async function route() {
     case 'kids': return renderKids(arg);
     case 'private': return renderPrivate(arg);
     case 'print': return renderPrint(arg);
+    case 'preview': return renderPreview(arg);
     default: return renderHome();
   }
 }
@@ -1119,17 +1120,20 @@ function renderBooks() {
       <button class="cover add" id="addbook">+ New book</button>
     </div>
     ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
+    ${newBookIdeasHtml()}
     ${bookIdeas()}
     ${S.teen ? '' : `<p class="lbl">Your years</p>
+    <button class="card" id="yearbook" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px;margin-bottom:8px"><span><span class="serif" style="font-size:19px">A year in one book</span><br><span class="small muted">Every memory from a year, a chapter for each month</span></span><span>→</span></button>
     <div class="row"><button class="cover" style="background-color:#30312D;color:#F8F6F1;aspect-ratio:auto;min-height:110px" data-go="#/review/${y}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y}</span><span class="n">Your year in review</span></span></button>
     <button class="cover" style="background-color:#E3DBCE;aspect-ratio:auto;min-height:110px" data-go="#/plan/${y + 1}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y + 1}</span><span class="n">Your plan</span></span></button></div>`}
     <p class="lbl">Letters</p>
     <button class="card" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px" data-go="#/letters"><span>Sealed letters</span><span class="muted small">${S.letters.length}</span></button>
     <p class="lbl">Print or export</p>
-    <div class="card"><p style="margin:0 0 8px">Open a book and tap <b>Save as PDF</b> to make a printable copy. Ordering printed books comes later.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
+    <div class="card"><p style="margin:0 0 8px">Open a book and tap <b>Preview & print</b> to see it page by page, then save it as a PDF. Ordering printed books comes later.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
   </main>${tabs('books')}`;
   $app.querySelector('#addbook').onclick = () => bookSheet();
-  bindBookIdeas($app);
+  bindBookIdeas($app); bindNewBookIdeas($app);
+  const yb = $app.querySelector('#yearbook'); yb && (yb.onclick = () => yearBookSheet());
 }
 function bookSheet(book, preset) {
   sheet(`<h2>${H(book ? 'Edit book' : 'A new book')}</h2>
@@ -1172,24 +1176,27 @@ function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const person = b.personId ? personById(b.personId) : null;
-  const card = (e) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + entryCard(e); };
+  const card = (e, ch) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + `<div class="vswipe" data-tsw="${e.id}" data-ch="${esc(ch || '')}"><span class="vunder" aria-hidden="true">Take out</span>${entryCard(e)}</div>`; };
   let body = '';
   if (L.chapters.length) {
     L.chapters.forEach((ch, i) => {
       const lp = ch.personId ? personById(ch.personId) : null;
       const add = lp ? `#/write/new?person=${lp.id}&book=${b.id}&chapter=${encodeURIComponent(ch.name)}` : `#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch.name)}`;
       body += `<div class="chap" id="ch-${i}"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${roman(i + 1)}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
-        ${ch.entries.map(card).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
+        ${ch.entries.map(e => card(e, ch.name)).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
     });
-    if (L.rest.length) body += `<h3 id="ch-rest" style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(card).join('')}`;
-  } else body = list.map(card).join('');
+    body += `<button class="addchap" id="addch2">${icon('plus', 18)} Add a chapter</button>`;
+    if (L.rest.length) body += `<h3 id="ch-rest" style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(e => card(e)).join('')}`;
+  } else body = list.map(e => card(e)).join('');
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
-    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
-    <div class="chips"><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : '<button class="chip" id="arr">+ Chapters</button>'}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
+    <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
     ${contentsHtml(L)}
+    ${bookIdeasCard(b)}
+    ${list.length ? '<p class="small muted" style="margin:14px 0 0">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</p>' : ''}
     ${list.length || L.chapters.length ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
@@ -1197,7 +1204,14 @@ function renderBook(id) {
   $app.querySelector('#addm').onclick = () => memoriesPickerSheet(b);
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
-  $app.querySelector('#arr').onclick = () => chaptersSheet(b);
+  const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
+  $app.querySelector('#addch').onclick = () => newChapterSheet(b);
+  const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
+  bindBookIdeasCard($app, b);
+  swipeRows($app.querySelector('main'), '[data-tsw]', async (row, back) => {
+    const msg = await takeOut(b, row.dataset.tsw, row.dataset.ch || null);
+    await load(); toast(msg); route();
+  });
   const ct = $app.querySelector('.contents');
   ct && (ct.onclick = (e) => { const a = e.target.closest('[data-jump]'); if (!a) return; e.preventDefault(); const t = document.getElementById('ch-' + a.dataset.jump); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
