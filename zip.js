@@ -71,10 +71,19 @@ const Zip = (() => {
       const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
       const lho = dv.getUint32(p + 42, true);
       const name = dec.decode(buf.subarray(p + 46, p + 46 + nlen));
-      if (method !== 0) throw new Error('This file was not made by dear;');
       const lnlen = dv.getUint16(lho + 26, true), lxlen = dv.getUint16(lho + 28, true);
       const start = lho + 30 + lnlen + lxlen;
-      const data = buf.slice(start, start + size);
+      const comp = size; // offset 20 = compressed size
+      const usize = dv.getUint32(p + 24, true);
+      if (size === 0xFFFFFFFF || usize === 0xFFFFFFFF) throw new Error('This export is too large to open here. Try exporting one journal at a time.');
+      let data;
+      if (method === 0) data = buf.slice(start, start + comp);
+      else if (method === 8) {
+        if (typeof DecompressionStream === 'undefined') throw new Error('Please update your iPhone to open this file.');
+        const ds = new Blob([buf.subarray(start, start + comp)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        data = new Uint8Array(await new Response(ds).arrayBuffer());
+      } else throw new Error('This zip uses a format dear; can’t read.');
+      if (name.endsWith('/')) { p += 46 + nlen + xlen + clen; continue; }
       if (crc32(data) !== crc) throw new Error('A file inside the backup is damaged: ' + name);
       out.set(name, data);
       p += 46 + nlen + xlen + clen;

@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -25,7 +25,7 @@ const REMEMBER = [
   'What happened that you would not want to forget?',
 ];
 
-let S = { entries: [], books: [], people: [], name: '', lastExport: null };
+let S = { entries: [], letters: [], books: [], people: [], name: '', lastExport: null, goals: [], childrenOn: true, teen: false };
 const urls = new Map(); // media id -> object URL
 let writer = null; // current writer state
 
@@ -117,7 +117,7 @@ function ageOn(birthday, onDate) {
 const bookById = (id) => S.books.find(b => b.id === id);
 const personById = (id) => S.people.find(p => p.id === id);
 const sortNewest = (a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''));
-const hasContent = (e) => (e.title || '').trim() || (e.body || '').trim() || e.mood || (e._mediaCount || 0) > 0;
+const hasContent = (e) => (e.title || '').trim() || (e.body || '').trim() || e.mood || e.fav || (e._mediaCount || 0) > 0;
 
 // ---------- data ----------
 async function load() {
@@ -129,12 +129,17 @@ async function load() {
     if (m.kind === 'photo' && !firstPhoto[m.entryId]) firstPhoto[m.entryId] = m;
   }
   for (const e of entries) { e._mediaCount = counts[e.id] || 0; e._photo = firstPhoto[e.id] || null; e._voice = media.some(m => m.entryId === e.id && m.kind === 'voice'); }
-  S.entries = entries.sort(sortNewest);
+  entries.sort(sortNewest);
+  S.letters = entries.filter(e => e.kind === 'letter');
+  S.entries = entries.filter(e => e.kind !== 'letter');
   S.books = books.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
   S.people = people.sort((a, b) => a.name.localeCompare(b.name));
   S.name = await DB.getMeta('name', '');
   S.lastExport = await DB.getMeta('lastExport', null);
   S.onboarded = await DB.getMeta('onboarded', false);
+  S.goals = await DB.getMeta('goals', []);
+  S.childrenOn = await DB.getMeta('childrenOn', true);
+  S.teen = await DB.getMeta('teen', false);
 }
 
 async function saveEntry(e) {
@@ -163,17 +168,24 @@ async function route() {
   const h = location.hash || '#/home';
   const [, name, arg] = h.split('/');
   if (!S.onboarded && name !== 'welcome') return go('#/welcome');
+  if (document.body.dataset.kids && name !== 'kids') return go('#/kids');
   window.scrollTo(0, 0);
   switch (name) {
     case 'welcome': return renderWelcome(arg);
     case 'journal': return renderJournal(arg);
     case 'books': return renderBooks();
     case 'book': return renderBook(arg);
-    case 'people': return renderPeople();
+    case 'people': return renderPeople(arg);
     case 'person': return renderPerson(arg);
     case 'write': return renderWriter(arg);
     case 'settings': return renderSettings();
     case 'mood': return renderMoods();
+    case 'review': return renderReview(+arg || new Date().getFullYear());
+    case 'plan': return renderPlan(+arg || new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0));
+    case 'letter': return renderLetter(arg);
+    case 'letters': return renderLetters();
+    case 'kids': return renderKids(arg);
+    case 'print': return renderPrint(arg);
     default: return renderHome();
   }
 }
@@ -203,8 +215,8 @@ function entryCard(e) {
   const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
   return `<button class="entry" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
-    <span style="flex:1;min-width:0"><span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}</span>
-    <span class="t">${esc(title)}</span>${ex ? `<span class="ex">${esc(ex)}</span>` : ''}</span></button>`;
+    <span style="flex:1;min-width:0"><span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ' · Kids mode' : ''}</span>
+    <span class="t">${e.fav ? '★ ' : ''}${esc(title)}</span>${ex ? `<span class="ex">${esc(ex)}</span>` : ''}</span></button>`;
 }
 async function hydrateThumbs(root = $app) {
   const imgs = root.querySelectorAll('img[data-media]');
@@ -295,6 +307,7 @@ function renderHome() {
     <h1 style="margin:2px 0 18px">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1>
     ${needsInstall ? `<div class="note" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? 'In Safari, tap the Share button, then “Add to Home Screen”.' : 'Use your browser menu, then “Add to Home Screen” or “Install”.'} Then open it from there. Memories written in the browser tab stay in the browser, and Safari can clear them if you don’t visit for a while.</div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
+    ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
     <div class="quick">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="qphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 20)} Photo</button></label>
@@ -303,6 +316,8 @@ function renderHome() {
     </div>
     <p class="lbl">A question for today</p>
     <button class="card" style="width:100%;text-align:left;font-size:16px;min-height:56px" data-go="#/write/new?prompt=${encodeURIComponent(prompt)}"><span class="serif" style="font-size:20px">${esc(prompt)}</span></button>
+    ${kidsCard()}
+    ${openLettersCard()}
     ${onThisDay.length ? `<p class="lbl">On this day</p>${onThisDay.map(entryCard).join('')}` : ''}
     <p class="lbl">Lately</p>
     ${lately.length ? lately.map(entryCard).join('') : `<div class="empty"><span class="serif">Nothing here yet.</span>Your first memory will show up here.</div>`}
@@ -333,11 +348,12 @@ function renderJournal(arg) {
     <div class="seg" role="group" aria-label="View" style="margin-top:12px">
       <button aria-pressed="${v === 'entries'}" data-go="#/journal/entries">Entries</button>
       <button aria-pressed="${v === 'calendar'}" data-go="#/journal/calendar">Calendar</button>
+      <button aria-pressed="${v === 'photos'}" data-go="#/journal/photos">Photos</button>
     </div>
-    <button class="card" data-go="#/mood" style="width:100%;text-align:left;margin-top:10px;display:flex;justify-content:space-between;align-items:center;min-height:52px"><span>How your days have felt</span><span class="muted small">Private</span></button>
+    <button class="card" data-go="#/mood" style="width:100%;text-align:left;margin-top:10px;display:flex;justify-content:space-between;align-items:center;min-height:52px"><span>Moods &amp; goals</span><span class="muted small">Private</span></button>
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
-  if (v === 'calendar') drawCalendar(); else drawEntries();
+  if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else drawEntries();
 }
 function drawEntries() {
   const body = $app.querySelector('#jbody');
@@ -409,7 +425,7 @@ function renderMoods() {
   S.entries.filter(e => e.date.startsWith(month) && e.mood).forEach(e => counts[e.mood]++);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   $app.innerHTML = `<main class="screen">
-    ${header('How your days have felt', { back: 'Journal' })}
+    ${header('Moods & goals', { back: 'Journal' })}
     <p class="muted">Only you can see this. It never goes into a book unless you choose.</p>
     <p class="lbl">Last 14 days</p>
     <div class="card"><div style="display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:110px">
@@ -417,8 +433,320 @@ function renderMoods() {
     </div><div class="small muted" style="display:flex;justify-content:space-between;margin-top:6px"><span>${fmtShort(days[0])}</span><span>Today</span></div></div>
     <p class="lbl">${MONTHS[new Date().getMonth()]}</p>
     <div class="card">${total ? MOODS.map(m => `<div class="list-row"><span style="width:56px;flex:none">${m}</span><span class="bar" style="flex:1"><i style="width:${counts[m] / total * 100}%"></i></span><span class="small muted" style="width:56px;flex:none;text-align:right">${counts[m]} day${counts[m] === 1 ? '' : 's'}</span></div>`).join('') : '<p class="muted" style="margin:0">No moods yet this month. You can add one at the bottom of any memory.</p>'}</div>
+    <p class="lbl">Goals for ${new Date().getFullYear()}</p>
+    <div class="card" id="goals"></div>
     <div class="note" style="margin-top:16px">This is a diary, not a health tool. If you’re finding things hard, talking to someone you trust or your GP can help.</div>
   </main>${tabs('journal')}`;
+  goalsWidget($app.querySelector('#goals'), new Date().getFullYear());
+}
+
+// Goals: a simple list per year, ticked off when done. No streaks, no scores.
+function goalsWidget(el, year) {
+  const draw = () => {
+    const gs = S.goals.filter(g => g.year === year);
+    el.innerHTML = `${gs.map(g => `<div class="list-row"><label class="row" style="gap:10px;min-height:44px"><input type="checkbox" data-g="${g.id}" ${g.done ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span style="${g.done ? 'text-decoration:line-through;color:var(--muted)' : ''}">${esc(g.text)}</span></label><button class="iconbtn" data-rmg="${g.id}" aria-label="Remove goal">×</button></div>`).join('') || '<p class="muted small" style="margin:0 0 8px">No goals yet.</p>'}
+      <div class="row" style="margin-top:8px"><input class="search" style="margin:0" placeholder="Add a goal" data-newg aria-label="New goal"><button class="btn ghost" style="flex:none" data-addg>Add</button></div>`;
+  };
+  const save = async () => { await DB.setMeta('goals', S.goals); draw(); };
+  el.onclick = async (e) => {
+    if (e.target.closest('[data-addg]')) { const i = el.querySelector('[data-newg]'); const t = i.value.trim(); if (!t) return; S.goals.push({ id: uid(), year, text: t, done: false }); await save(); }
+    const r = e.target.closest('[data-rmg]'); if (r) { S.goals = S.goals.filter(g => g.id !== r.dataset.rmg); await save(); }
+  };
+  el.onchange = async (e) => { const c = e.target.closest('[data-g]'); if (c) { const g = S.goals.find(x => x.id === c.dataset.g); g.done = c.checked; await save(); } };
+  el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('[data-newg]')) { e.preventDefault(); el.querySelector('[data-addg]').click(); } };
+  draw();
+}
+
+// ---------- the year: December review, January plan ----------
+function yearCard() {
+  if (S.teen) return '';
+  const now = new Date(), m = now.getMonth(), y = now.getFullYear();
+  if (m === 11) return `<button class="card dark" style="width:100%;text-align:left;margin-bottom:12px" data-go="#/review/${y}"><span class="small" style="opacity:.8">December</span><span style="display:block;font-size:22px;font-weight:300">Your ${y} in review</span><span class="small" style="opacity:.8">Your year in memories, people and moments, plus a few questions to close it.</span></button>`;
+  if (m === 0) return `<button class="card dark" style="width:100%;text-align:left;margin-bottom:12px" data-go="#/plan/${y}"><span class="small" style="opacity:.8">A new year</span><span style="display:block;font-size:22px;font-weight:300">Start ${y}</span><span class="small" style="opacity:.8">What you’d like to change, your goals, one word, and a note to open next December.</span></button>`;
+  return '';
+}
+const CLOSING = ['What surprised you this year?', 'What are you most grateful for?', 'What did you learn about yourself?', 'Who made this year better, and how?', 'What do you want to leave behind?'];
+function renderReview(y) {
+  const es = S.entries.filter(e => e.date.startsWith(String(y)));
+  const days = new Set(es.map(e => e.date)).size;
+  const photos = es.reduce((n, e) => n + (e._photo ? 1 : 0), 0);
+  const voices = es.filter(e => e._voice).length;
+  const perMonth = MONTHS.map((_, i) => es.filter(e => +e.date.slice(5, 7) === i + 1).length);
+  const max = Math.max(1, ...perMonth);
+  const moods = {}; MOODS.forEach(m => moods[m] = 0); es.forEach(e => e.mood && moods[e.mood]++);
+  const moodTotal = Object.values(moods).reduce((a, b) => a + b, 0);
+  const ppl = S.people.map(p => ({ p, n: es.filter(e => (e.peopleIds || []).includes(p.id)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 6);
+  const favs = es.filter(e => e.fav);
+  $app.innerHTML = `<main class="screen">
+    ${header(`Your ${y} in review`, { back: 'Back' })}
+    <div class="card dark" style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:12px">
+      ${[[es.length, 'memories'], [days, 'days written'], [photos, 'with photos'], [voices, 'voice notes']].map(([n, l]) => `<div><span style="font-size:30px;font-weight:300;display:block">${n}</span><span class="small" style="opacity:.8">${l}</span></div>`).join('')}
+    </div>
+    <p class="lbl">Memories each month</p>
+    <div class="card"><div style="display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end;height:90px">${perMonth.map((n, i) => `<span title="${MONTHS[i]}: ${n}" style="height:${Math.max(4, n / max * 100)}%;background:${n ? 'var(--ink)' : 'var(--linen)'};border-radius:3px"></span>`).join('')}</div>
+    <div class="small muted" style="display:grid;grid-template-columns:repeat(12,1fr);text-align:center;margin-top:4px">${MONTHS.map(m => `<span>${m[0]}</span>`).join('')}</div></div>
+    <p class="lbl">How the year felt</p>
+    <div class="card">${moodTotal ? MOODS.map(m => `<div class="list-row"><span style="width:56px;flex:none">${m}</span><span class="bar" style="flex:1"><i style="width:${moods[m] / moodTotal * 100}%"></i></span><span class="small muted" style="width:56px;flex:none;text-align:right">${moods[m]}</span></div>`).join('') : '<p class="muted" style="margin:0">No moods recorded this year.</p>'}</div>
+    <p class="lbl">Your goals</p><div class="card" id="goals"></div>
+    <p class="lbl">Who filled your year</p>
+    ${ppl.length ? `<div class="chips">${ppl.map(x => `<button class="chip" data-go="#/person/${x.p.id}"><span class="serif">${esc(x.p.name)}</span> ${x.n}</button>`).join('')}</div>` : '<p class="muted small">Tick people under “Who was there” when you write, and they’ll show here.</p>'}
+    <p class="lbl">Standout moments</p>
+    ${favs.map(entryCard).join('') || '<p class="muted small">Tap the star on a memory to keep it here.</p>'}
+    <p class="lbl">To close the year</p>
+    ${CLOSING.map(q => `<button class="card" style="width:100%;text-align:left;min-height:48px" data-go="#/write/new?prompt=${encodeURIComponent(q)}">${esc(q)}</button>`).join('')}
+    <button class="btn block" style="margin-top:16px" data-go="#/plan/${y + 1}">Plan ${y + 1}</button>
+  </main>${tabs('books')}`;
+  hydrateThumbs();
+  goalsWidget($app.querySelector('#goals'), y);
+}
+async function renderPlan(y) {
+  const plan = await DB.getMeta('plan-' + y, { change: '', word: '' });
+  const note = S.letters.find(l => l.planYear === y);
+  $app.innerHTML = `<main class="screen">
+    ${header(`Your ${y} plan`, { back: 'Back' })}
+    <label class="field"><span>What I want to change</span><textarea id="chg" class="search" style="min-height:110px;border-radius:14px;padding:12px 14px">${esc(plan.change)}</textarea></label>
+    <p class="lbl">Goals</p><div class="card" id="goals"></div>
+    <label class="field"><span>One word for ${y}</span><input id="word" value="${esc(plan.word)}" placeholder="e.g. slower"></label>
+    <p class="lbl">A note to open next December</p>
+    ${note ? `<div class="card">✉︎ Sealed. Opens ${fmtLong(note.openOn)}.</div>` : `<button class="btn ghost block" data-go="#/letter/new?future=1&open=${y}-12-01&plan=${y}">Write a sealed note to future me</button>`}
+    <p class="small muted" style="margin-top:16px">Saved as you type.</p>
+  </main>${tabs('books')}`;
+  goalsWidget($app.querySelector('#goals'), y);
+  const save = () => DB.setMeta('plan-' + y, { change: $app.querySelector('#chg').value, word: $app.querySelector('#word').value });
+  $app.querySelector('#chg').oninput = save; $app.querySelector('#word').oninput = save;
+}
+
+// ---------- sealed letters ----------
+const isOpen = (l) => !l.openOn || l.openOn <= today();
+function openLettersCard() {
+  const open = S.letters.filter(l => isOpen(l) && l.sealed && !l.readAt);
+  return open.length ? `<button class="card dark" style="width:100%;text-align:left;margin-top:12px" data-go="#/letters">✉︎ ${open.length === 1 ? 'A sealed letter is' : open.length + ' sealed letters are'} ready to open.</button>` : '';
+}
+function letterTo(l) { return l.toPersonId ? (personById(l.toPersonId)?.name || 'someone') : 'future me'; }
+function letterCard(l) {
+  return `<button class="card" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center" data-go="#/letter/${l.id}"><span style="font-size:22px" aria-hidden="true">✉︎</span><span><span class="serif" style="font-size:19px;display:block">dear; ${esc(letterTo(l))}</span><span class="small muted">${l.sealed ? (isOpen(l) ? 'Ready to open' : 'Sealed until ' + fmtLong(l.openOn)) : 'Draft'} · written ${fmtShort(l.date)}</span></span></button>`;
+}
+function renderLetters() {
+  $app.innerHTML = `<main class="screen">
+    ${header('Letters', { back: 'Back' })}
+    <p class="muted">Letters stay sealed until the day you choose. Not even the app shows them before then.</p>
+    ${S.letters.map(letterCard).join('') || '<div class="empty"><span class="serif">No letters yet.</span>Write one to a child, to someone you love, or to future you.</div>'}
+    <button class="btn block" style="margin-top:14px" data-go="#/letter/new">Write a letter</button>
+  </main>${tabs('people')}`;
+}
+async function renderLetter(arg) {
+  const [idPart, qs] = (arg || 'new').split('?');
+  const params = new URLSearchParams(qs || '');
+  let l;
+  if (idPart === 'new') {
+    const pid = params.get('to') || null;
+    const p = pid && personById(pid);
+    const eighteen = p && p.birthday ? `${+p.birthday.slice(0, 4) + 18}${p.birthday.slice(4)}` : '';
+    l = { id: uid(), kind: 'letter', date: today(), createdAt: new Date().toISOString(), toPersonId: pid, openOn: params.get('open') || eighteen || '', title: '', body: '', sealed: false, planYear: params.get('plan') ? +params.get('plan') : null, bookIds: [], peopleIds: pid ? [pid] : [] };
+  } else {
+    l = await DB.get('entries', idPart);
+    if (!l) return go('#/letters');
+  }
+  if (l.sealed) {
+    if (!isOpen(l)) {
+      $app.innerHTML = `<main class="screen">${header('', { back: 'Back' })}
+        <div class="empty" style="padding-top:60px"><span style="font-size:44px" aria-hidden="true">✉︎</span><span class="serif" style="font-size:26px">dear; ${esc(letterTo(l))}</span>
+        <p>Sealed on ${fmtLong(l.date)}.<br>It opens on ${fmtLong(l.openOn)}.</p></div>
+        <button class="link" id="unseal" style="display:block;margin:0 auto;color:#8A3B2E">Unseal it now to edit</button>
+      </main>`;
+      $app.querySelector('#unseal').onclick = async () => {
+        if (!(await confirmSheet('Unseal this letter?', 'You’ll be able to read and change it. Seal it again when you’re done.', 'Unseal'))) return;
+        l.sealed = false; await DB.put('entries', l); await load(); renderLetter(l.id);
+      };
+      return;
+    }
+    if (!l.readAt) { l.readAt = new Date().toISOString(); await DB.put('entries', l); await load(); }
+    $app.innerHTML = `<main class="screen">${header('', { back: 'Back' })}
+      <p class="small muted" style="margin-top:16px">Written ${fmtLong(l.date)} · opened ${fmtLong(l.readAt.slice(0, 10))}</p>
+      <div class="serif" style="font-size:26px;margin:8px 0 12px">dear; ${esc(letterTo(l))},</div>
+      <div style="white-space:pre-wrap;font-size:17px;line-height:1.7">${esc(l.body)}</div>
+      <div class="signoff"><span class="serif">P.S. I love you.</span></div></main>`;
+    return;
+  }
+  $app.innerHTML = `<div class="writer"><main class="screen">
+    <div class="top"><button class="back" data-back>${icon('back')}<span>Back</span></button><span class="saved" id="saved"></span></div>
+    <label class="field"><span>To</span><select id="to"><option value="">Future me</option>${S.people.map(p => `<option value="${p.id}" ${l.toPersonId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <label class="field"><span>Opens on</span><input type="date" id="open" min="${today()}" value="${esc(l.openOn)}"></label>
+    <div class="chips" id="quick" style="margin:-4px 0 8px"></div>
+    <div class="serif greet" id="greet">dear; ${esc(letterTo(l))},</div>
+    <textarea class="body-in" id="body" placeholder="Write your letter…" aria-label="Your letter">${esc(l.body)}</textarea>
+    <button class="btn block" id="seal" style="margin-top:20px">Seal this letter</button>
+    <p class="small muted">Once sealed it stays closed until the day it opens. You can unseal it to edit if you need to.</p>
+  </main></div>`;
+  const q = (s) => $app.querySelector(s);
+  const quick = () => {
+    const p = l.toPersonId && personById(l.toPersonId);
+    const opts = [];
+    if (p && p.birthday) [16, 18, 21].forEach(a => { const d = `${+p.birthday.slice(0, 4) + a}${p.birthday.slice(4)}`; if (d > today()) opts.push([`${a}th birthday`, d]); });
+    const y = new Date().getFullYear();
+    opts.push(['In 1 year', `${y + 1}${today().slice(4)}`], ['In 5 years', `${y + 5}${today().slice(4)}`], ['In 10 years', `${y + 10}${today().slice(4)}`]);
+    q('#quick').innerHTML = opts.map(([t, d]) => `<button class="chip" data-d="${d}">${t}</button>`).join('');
+  };
+  quick();
+  let t;
+  const save = () => { clearTimeout(t); t = setTimeout(async () => { if (!l.body.trim()) return; await DB.put('entries', l); const sv = q('#saved'); if (sv) sv.textContent = 'Saved'; }, 600); };
+  q('#to').onchange = (e) => { l.toPersonId = e.target.value || null; l.peopleIds = l.toPersonId ? [l.toPersonId] : []; q('#greet').textContent = `dear; ${letterTo(l)},`; quick(); save(); };
+  q('#open').onchange = (e) => { l.openOn = e.target.value; save(); };
+  q('#quick').onclick = (e) => { const c = e.target.closest('[data-d]'); if (c) { l.openOn = c.dataset.d; q('#open').value = l.openOn; save(); } };
+  q('#body').oninput = (e) => { l.body = e.target.value; save(); };
+  q('#seal').onclick = async () => {
+    if (!l.body.trim()) { toast('Write something first.'); return; }
+    if (!l.openOn || l.openOn <= today()) { toast('Choose a day in the future for it to open.'); return; }
+    l.sealed = true; await DB.put('entries', l); await load();
+    toast(`Sealed until ${fmtShort(l.openOn)}`); history.back();
+  };
+}
+
+// ---------- children & Kids mode ----------
+const children = () => S.people.filter(p => p.isChild);
+function kidsCard() {
+  if (!S.childrenOn || S.teen || !children().length) return '';
+  return `<button class="card" style="width:100%;text-align:left;margin-top:12px;display:flex;justify-content:space-between;align-items:center;min-height:56px" data-go="#/kids"><span><span style="display:block">Kids mode</span><span class="small muted">Hand the phone over. They answer questions by voice, drawing or typing.</span></span><span aria-hidden="true">→</span></button>`;
+}
+const KID_QS = ['What’s your favourite thing to do right now?', 'Who is your best friend, and why?', 'What do you want to be when you grow up?', 'What’s the funniest thing that happened this week?', 'What’s your favourite food?', 'If you had a superpower, what would it be?', 'What makes you feel happy?', 'What’s something you’re really good at?', 'Where would you love to go?', 'What’s your favourite story or film?', 'What do you love about your family?', 'What was the best part of today?', 'What scares you a little bit?', 'What would you like to learn?', 'Draw your house and who lives there.', 'Draw your favourite animal.'];
+async function renderKids(arg) {
+  document.body.dataset.kids = '1';
+  const exit = `<button class="link small" id="gexit" style="font-size:13px">Grown-up exit</button>`;
+  const bindExit = () => {
+    $app.querySelector('#gexit').onclick = () => {
+      const a = 6 + Math.floor(Math.random() * 7), b = 5 + Math.floor(Math.random() * 8);
+      sheet(`<h2>${H('Grown-ups only')}</h2><p>To leave Kids mode, what is ${a} + ${b}?</p><input class="search" inputmode="numeric" id="ans" aria-label="Answer"><p class="small muted" id="msg"></p><div class="row"><button class="btn ghost" data-x>Back</button><button class="btn" data-ok>Leave</button></div>`, (el, close) => {
+        el.querySelector('[data-x]').onclick = close;
+        el.querySelector('[data-ok]').onclick = () => {
+          if (+el.querySelector('#ans').value === a + b) { close(); delete document.body.dataset.kids; go('#/home'); }
+          else el.querySelector('#msg').textContent = 'Not quite. Ask a grown-up to help.';
+        };
+      });
+    };
+  };
+  if (!arg) {
+    const kids = children();
+    $app.innerHTML = `<main class="screen full" style="text-align:center">
+      <div class="top"><span>${wordmark()}</span>${exit}</div>
+      <h1 style="margin:40px 0 24px">${H('Whose turn is it?')}</h1>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => `<button class="card" style="min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px" data-go="#/kids/${p.id}"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span></button>`).join('')}</div>
+    </main>`;
+    bindExit(); return;
+  }
+  const p = personById(arg); if (!p) return go('#/kids');
+  const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).map(e => e.title));
+  const left = KID_QS.filter(q => !asked.has(q));
+  const qn = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
+  const draw = qn.startsWith('Draw');
+  $app.innerHTML = `<main class="screen full" style="text-align:center">
+    <div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Not me</span></button>${exit}</div>
+    <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
+    <h1 style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
+    <div id="area"></div>
+    <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
+    <button class="link" id="skipq" style="margin-top:10px">Another question</button>
+  </main>`;
+  bindExit();
+  const area = $app.querySelector('#area');
+  const saveKid = async (body, blob, kind) => {
+    const book = S.books.find(b => b.personId === p.id);
+    const e = { ...newEntry(), kind: 'kids', author: p.id, title: qn, body: body || '', bookIds: book ? [book.id] : [], peopleIds: [p.id] };
+    await saveEntry(e);
+    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, createdAt: new Date().toISOString() });
+    await load();
+    area.innerHTML = `<div class="card" style="padding:28px"><span class="serif" style="font-size:28px">Thank you, ${esc(p.name)}!</span><p class="muted">It’s saved in your book.</p><button class="btn" id="again">Next question</button></div>`;
+    area.querySelector('#again').onclick = () => renderKids(p.id);
+  };
+  const voiceUI = () => {
+    area.innerHTML = `<button class="btn" id="kr" style="width:160px;height:160px;border-radius:80px;font-size:18px;flex-direction:column">${icon('mic', 40)}<span>Tap to talk</span></button>`;
+    let rec = null, chunks = [], stream;
+    area.querySelector('#kr').onclick = async () => {
+      const b = area.querySelector('#kr');
+      if (rec) { rec.stop(); return; }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { toast('Ask a grown-up to allow the microphone.'); return; }
+      const type = MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
+      rec = new MediaRecorder(stream, { mimeType: type }); chunks = [];
+      rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); saveKid('', new Blob(chunks, { type }), 'voice'); };
+      rec.start(1000); b.style.background = '#8A3B2E'; b.innerHTML = `${icon('stop', 40)}<span>Tap when done</span>`;
+    };
+  };
+  const drawUI = () => {
+    area.innerHTML = `<canvas id="cv" width="900" height="900" style="width:100%;max-width:420px;aspect-ratio:1;background:#fff;border:1px solid var(--linen);border-radius:16px;touch-action:none"></canvas>
+      <div class="chips" style="justify-content:center;margin:10px 0" id="cols">${['#30312D', '#8A3B2E', '#3F6FB5', '#4F8A4B', '#E0A030', '#B05A9A'].map((c, i) => `<button class="chip" data-c="${c}" aria-label="Colour" aria-pressed="${i === 0}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>
+      <div class="row"><button class="btn ghost" id="clr">Start again</button><button class="btn" id="dsave">Save drawing</button></div>`;
+    const cv = area.querySelector('#cv'), ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 900); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 12; ctx.strokeStyle = '#30312D';
+    let down = false, drew = false;
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 900 / r.width, (e.clientY - r.top) * 900 / r.height]; };
+    cv.onpointerdown = (e) => { down = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + .1, y + .1); ctx.stroke(); drew = true; };
+    cv.onpointermove = (e) => { if (!down) return; const [x, y] = pt(e); ctx.lineTo(x, y); ctx.stroke(); };
+    cv.onpointerup = cv.onpointercancel = () => { down = false; };
+    area.querySelector('#cols').onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; ctx.strokeStyle = c.dataset.c; area.querySelectorAll('#cols .chip').forEach(x => x.setAttribute('aria-pressed', x === c)); };
+    area.querySelector('#clr').onclick = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 900); drew = false; };
+    area.querySelector('#dsave').onclick = () => { if (!drew) return; cv.toBlob(b => saveKid('', b, 'photo'), 'image/png'); };
+  };
+  const typeUI = () => {
+    area.innerHTML = `<textarea id="kt" class="search" style="min-height:160px;border-radius:16px;padding:14px;font-size:20px" aria-label="Your answer"></textarea><button class="btn block" id="ksave">Save</button>`;
+    area.querySelector('#ksave').onclick = () => { const v = area.querySelector('#kt').value.trim(); if (v) saveKid(v); };
+    area.querySelector('#kt').focus();
+  };
+  $app.querySelector('#mVoice').onclick = voiceUI; $app.querySelector('#mDraw').onclick = drawUI; $app.querySelector('#mType').onclick = typeUI;
+  $app.querySelector('#skipq').onclick = () => renderKids(p.id);
+  draw ? drawUI() : voiceUI();
+}
+
+// Handover: a child's own file, as a dear; backup they can restore on their own phone.
+async function handOver(p) {
+  const book = S.books.find(b => b.personId === p.id);
+  const ok = await confirmSheet(`Hand over ${p.name}’s file?`, `This makes a file with ${p.name}’s book, the memories about them, their drawings and recordings, and any letters to them (sealed ones stay sealed). They open it in dear; on their own phone with “I have a dear; backup”. Your copy stays here.`, 'Make the file');
+  if (!ok) return;
+  const entries = (await DB.all('entries')).filter(e => (book && (e.bookIds || []).includes(book.id)) || (e.peopleIds || []).includes(p.id) || e.toPersonId === p.id || e.author === p.id);
+  const ids = new Set(entries.map(e => e.id));
+  const media = (await DB.all('media')).filter(m => ids.has(m.entryId));
+  const childBook = book ? { ...book, name: 'my childhood', personId: null, handedOver: true } : null;
+  const clean = entries.map(e => ({ ...e, bookIds: childBook ? [childBook.id] : [], peopleIds: [] }));
+  const blob = await makeExportZip({ entries: clean, books: childBook ? [childBook] : [], people: [], media, name: p.name });
+  const fname = `dear-${safeName(p.name).toLowerCase()}-childhood-${today()}.zip`;
+  await shareOrDownload(blob, fname);
+  if (book) { book.handedOverAt = new Date().toISOString(); await DB.put('books', book); }
+  toast(`${p.name}’s file is ready`);
+}
+
+// ---------- photos album ----------
+async function drawPhotos() {
+  const body = $app.querySelector('#jbody');
+  const media = (await DB.all('media')).filter(m => m.kind === 'photo');
+  const byEntry = new Map(S.entries.map(e => [e.id, e]));
+  const items = media.filter(m => byEntry.has(m.entryId)).sort((a, b) => byEntry.get(b.entryId).date.localeCompare(byEntry.get(a.entryId).date));
+  body.innerHTML = items.length ? `<div class="media" style="margin-top:14px">${items.map(m => `<button class="ph" style="border:0;padding:0" data-go="#/write/${m.entryId}" aria-label="Photo from ${fmtShort(byEntry.get(m.entryId).date)}"><img data-media="${m.id}" alt=""></button>`).join('')}</div>` : `<div class="empty"><span class="serif">No photos yet.</span>Add photos to any memory and they’ll gather here.</div>`;
+  hydrateThumbs(body);
+}
+
+// ---------- print a book (Save as PDF) ----------
+async function renderPrint(id) {
+  const b = bookById(id); if (!b) return go('#/books');
+  const list = S.entries.filter(e => (e.bookIds || []).includes(id)).sort((a, c) => a.date.localeCompare(c.date));
+  const chapters = b.chapters && b.chapters.length ? b.chapters : [null];
+  let html = '';
+  for (const ch of chapters) {
+    const es = list.filter(e => ch === null || (e.chapters || {})[b.id] === ch);
+    if (!es.length) continue;
+    if (ch) html += `<h2 class="pchap">${esc(ch)}</h2>`;
+    for (const e of es) {
+      const media = await DB.mediaFor(e.id);
+      const imgs = [];
+      for (const m of media.filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
+      html += `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
+    }
+  }
+  if (b.chapters && b.chapters.length) {
+    const rest = list.filter(e => !b.chapters.includes((e.chapters || {})[b.id]));
+    for (const e of rest) html += `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div></article>`;
+  }
+  $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files to keep the PDF.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
+    <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
+  $app.querySelector('#pr').onclick = () => window.print();
 }
 
 // ---------- writer ----------
@@ -433,7 +761,7 @@ async function renderWriter(arg) {
   if (idPart === 'new') {
     e = newEntry(params.get('date'));
     if (params.get('prompt')) e.title = params.get('prompt');
-    if (params.get('book')) e.bookIds = [params.get('book')];
+    if (params.get('book')) { e.bookIds = [params.get('book')]; if (params.get('chapter')) e.chapters = { [params.get('book')]: params.get('chapter') }; }
     if (params.get('person')) {
       const pid = params.get('person'); e.peopleIds = [pid];
       const pb = S.books.find(b => b.personId === pid); if (pb) e.bookIds = [pb.id];
@@ -449,7 +777,8 @@ async function renderWriter(arg) {
   const firstBook = bookById((e.bookIds || [])[0]);
   const greet = firstBook ? `dear; ${firstBook.name},` : 'dear; me,';
   $app.innerHTML = `<div class="writer"><main class="screen">
-    <div class="top"><button class="back" id="done">${icon('back')}<span>Done</span></button><span class="saved" id="saved" aria-live="polite">${writer.saved ? 'Saved' : ''}</span></div>
+    <div class="top"><button class="back" id="done">${icon('back')}<span>Done</span></button><span class="row" style="flex:none;gap:4px"><span class="saved" id="saved" aria-live="polite">${writer.saved ? 'Saved' : ''}</span><button class="iconbtn" id="fav" aria-pressed="${!!e.fav}" aria-label="Favourite" style="font-size:22px">${e.fav ? '★' : '☆'}</button></span></div>
+    ${e.kind === 'kids' && e.author ? `<p class="small muted" style="margin:0">Answered by ${esc(personById(e.author)?.name || 'a child')} in Kids mode</p>` : ''}
     <div class="wmeta"><label>Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
     <div class="serif greet" id="greet">${esc(greet)}</div>
     <input class="title-in" id="title" placeholder="Title (optional)" value="${esc(e.title)}" aria-label="Title">
@@ -460,6 +789,7 @@ async function renderWriter(arg) {
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
     </div>
     <div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}</div></div>
+    <div id="chaps"></div>
     ${S.people.length ? `<div class="section"><p class="lbl" style="margin-top:8px">Who was there</p><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
     <div class="section"><p class="lbl" style="margin-top:8px" id="moodq">${e.date === today() ? 'How did today feel?' : 'How did that day feel?'}</p>
       <div class="mood" role="group" aria-labelledby="moodq">${MOODS.map(m => `<button data-m="${m}" aria-pressed="${e.mood === m}">${m}</button>`).join('')}</div>
@@ -475,7 +805,15 @@ async function renderWriter(arg) {
   q('#title').oninput = (ev) => { e.title = ev.target.value; changed(); };
   body.oninput = (ev) => { e.body = ev.target.value; grow(); changed(); };
   q('#date').onchange = (ev) => { if (ev.target.value) { e.date = ev.target.value; q('#moodq').textContent = e.date === today() ? 'How did today feel?' : 'How did that day feel?'; changed(); } };
-  q('#books') && (q('#books').onclick = (ev) => { const c = ev.target.closest('[data-b]'); if (!c) return; toggle(e.bookIds, c.dataset.b, c); const fb = bookById(e.bookIds[0]); q('#greet').textContent = fb ? `dear; ${fb.name},` : 'dear; me,'; changed(); });
+  const drawChaps = () => {
+    const bs = e.bookIds.map(bookById).filter(b => b && b.chapters && b.chapters.length);
+    e.chapters = e.chapters || {};
+    q('#chaps').innerHTML = bs.map(b => `<label class="field"><span>Chapter in dear; ${esc(b.name)}</span><select data-cb="${b.id}"><option value="">No chapter</option>${b.chapters.map(c => `<option ${e.chapters[b.id] === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`).join('');
+  };
+  drawChaps();
+  q('#chaps').onchange = (ev) => { const sel = ev.target.closest('[data-cb]'); if (!sel) return; e.chapters[sel.dataset.cb] = sel.value || undefined; changed(); };
+  q('#fav').onclick = () => { e.fav = !e.fav; q('#fav').textContent = e.fav ? '★' : '☆'; q('#fav').setAttribute('aria-pressed', e.fav); changed(); };
+  q('#books') && (q('#books').onclick = (ev) => { const c = ev.target.closest('[data-b]'); if (!c) return; toggle(e.bookIds, c.dataset.b, c); drawChaps(); const fb = bookById(e.bookIds[0]); q('#greet').textContent = fb ? `dear; ${fb.name},` : 'dear; me,'; changed(); });
   q('#ppl') && (q('#ppl').onclick = (ev) => { const c = ev.target.closest('[data-p]'); if (!c) return; toggle(e.peopleIds, c.dataset.p, c); changed(); });
   $app.querySelector('.mood').onclick = (ev) => { const b = ev.target.closest('[data-m]'); if (!b) return; e.mood = e.mood === b.dataset.m ? null : b.dataset.m; $app.querySelectorAll('.mood button').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === e.mood)); changed(); };
   q('#done').onclick = async () => { await closeWriter(); history.length > 1 ? history.back() : go('#/home'); };
@@ -563,17 +901,31 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => flush());
 
 // ---------- books ----------
+const TEMPLATES = {
+  'My life story': ['My childhood', 'My parents and upbringing', 'My teenage years', 'Becoming an adult', 'Love and relationships', 'Becoming a mother', 'Building my businesses', 'Financial struggles and achievements', 'Decisions that changed my life', 'Who I am becoming'],
+  'A child’s book': ['Before you were born', 'The day you arrived', 'Your first year', 'Little you', 'School days', 'Things you said', 'Your firsts', 'What I hope for you'],
+  'Our story': ['How we met', 'First impressions', 'Our first home', 'Adventures together', 'Hard times', 'Our ambitions', 'How we grew together'],
+  'Our roots': ['Grandparents', 'Where we come from', 'Family recipes', 'Traditions', 'Family sayings', 'Stories passed down'],
+};
 function renderBooks() {
   const counts = {}; S.entries.forEach(e => (e.bookIds || []).forEach(id => counts[id] = (counts[id] || 0) + 1));
+  const y = new Date().getFullYear();
+  const handed = S.books.filter(b => b.handedOver);
   $app.innerHTML = `<main class="screen">
     ${header('Your books')}
     <p class="muted">One memory can sit in several books. Change it once and it changes everywhere.</p>
     <div class="shelf" style="margin-top:16px">
-      ${S.books.map(b => { const dark = b.color === '#30312D'; return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${dark ? '#F8F6F1' : '#30312D'}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}</span></button>`; }).join('')}
+      ${S.books.map(b => { const dark = b.color === '#30312D'; return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${dark ? '#F8F6F1' : '#30312D'}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}${b.handedOverAt ? ' · handed over' : ''}</span></button>`; }).join('')}
       <button class="cover add" id="addbook">+ New book</button>
     </div>
+    ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
+    ${S.teen ? '' : `<p class="lbl">Your years</p>
+    <div class="row"><button class="cover" style="background-color:#30312D;color:#F8F6F1;aspect-ratio:auto;min-height:110px" data-go="#/review/${y}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y}</span><span class="n">Your year in review</span></span></button>
+    <button class="cover" style="background-color:#E3DBCE;aspect-ratio:auto;min-height:110px" data-go="#/plan/${y + 1}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y + 1}</span><span class="n">Your plan</span></span></button></div>`}
+    <p class="lbl">Letters</p>
+    <button class="card" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px" data-go="#/letters"><span>Sealed letters</span><span class="muted small">${S.letters.length}</span></button>
     <p class="lbl">Print or export</p>
-    <div class="card"><p style="margin:0 0 8px">Printing books isn’t in this trial yet. You can export everything as a file in Settings.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
+    <div class="card"><p style="margin:0 0 8px">Open a book and tap <b>Save as PDF</b> to make a printable copy. Ordering printed books comes later.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
   </main>${tabs('books')}`;
   $app.querySelector('#addbook').onclick = () => bookSheet();
 }
@@ -582,15 +934,22 @@ function bookSheet(book) {
     <label class="field"><span>dear; …</span><input id="bn" value="${esc(book ? book.name : '')}" placeholder="e.g. Freddie, us, our roots"></label>
     <p class="small muted" style="margin:0 0 6px">Cover</p>
     <div class="chips" id="cc">${COVER_COLOURS.map(c => `<button class="chip" data-c="${c}" aria-label="Cover colour" aria-pressed="${(book ? book.color : COVER_COLOURS[0]) === c}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>
+    <p class="small muted" style="margin:16px 0 6px">Chapters (optional)</p>
+    ${book ? '' : `<div class="chips" id="tpl" style="margin-bottom:8px">${Object.keys(TEMPLATES).map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}
+    <textarea id="chs" class="search" style="min-height:120px;border-radius:14px;padding:10px 14px;margin:0" placeholder="One chapter per line" aria-label="Chapters, one per line">${esc((book && book.chapters || []).join('\n'))}</textarea>
     <div class="row" style="margin-top:20px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>${book ? 'Save' : 'Make book'}</button></div>
     ${book ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Delete this book (memories stay in your journal)</button>' : ''}`,
   (el, close) => {
     let colour = book ? book.color : COVER_COLOURS[0];
     el.querySelector('#cc').onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; colour = c.dataset.c; el.querySelectorAll('#cc .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === colour)); };
+    const tpl = el.querySelector('#tpl');
+    tpl && (tpl.onclick = (e) => { const c = e.target.closest('[data-t]'); if (!c) return; el.querySelector('#chs').value = TEMPLATES[c.dataset.t].join('\n'); if (!el.querySelector('#bn').value) el.querySelector('#bn').value = { 'My life story': 'me', 'Our story': 'us', 'Our roots': 'our roots' }[c.dataset.t] || ''; });
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const n = el.querySelector('#bn').value.trim(); if (!n) return;
-      if (book) { book.name = n; book.color = colour; await DB.put('books', book); } else await addBook(n, { color: colour });
+      const chapters = el.querySelector('#chs').value.split('\n').map(x => x.trim()).filter(Boolean);
+      if (book) { book.name = n; book.color = colour; book.chapters = chapters; await DB.put('books', book); }
+      else { const b = await addBook(n, { color: colour }); b.chapters = chapters; await DB.put('books', b); }
       close(); await load(); route();
     };
     const d = el.querySelector('[data-del]');
@@ -606,42 +965,91 @@ function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const list = S.entries.filter(e => (e.bookIds || []).includes(id)).sort((a, c) => a.date.localeCompare(c.date));
   const person = b.personId ? personById(b.personId) : null;
+  const card = (e) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + entryCard(e); };
+  let body = '';
+  if (b.chapters && b.chapters.length) {
+    for (const ch of b.chapters) {
+      const es = list.filter(e => (e.chapters || {})[b.id] === ch);
+      body += `<div class="row" style="margin:24px 0 8px"><h3 style="flex:1">${esc(ch)}</h3><button class="link small" style="flex:none;font-size:13px" data-go="#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch)}">Add</button></div>${es.map(card).join('') || '<p class="small muted" style="margin:0">Nothing in this chapter yet.</p>'}`;
+    }
+    const rest = list.filter(e => !b.chapters.includes((e.chapters || {})[b.id]));
+    if (rest.length) body += `<h3 style="margin:24px 0 8px">Not in a chapter yet</h3>${rest.map(card).join('')}`;
+  } else body = list.map(card).join('');
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
-    <button class="btn block" style="margin:16px 0" data-go="#/write/new?book=${b.id}">Write in this book</button>
-    ${list.length ? list.map(e => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + entryCard(e); }).join('') : `<div class="empty"><span class="serif">An empty book.</span>Write a memory, or add one from your journal by ticking this book.</div>`}
+    <div class="row" style="margin:16px 0"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
+    ${list.length || (b.chapters && b.chapters.length) ? body : `<div class="empty"><span class="serif">An empty book.</span>Write a memory, or add one from your journal by ticking this book.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => bookSheet(b);
 }
 
 // ---------- people ----------
-function renderPeople() {
+const GROUPS = [
+  ['Grandparents', /grand(ma|pa|mother|father|mum|dad|parent)|nan|granny|grandad/i],
+  ['Parents', /^(mum|mom|mother|dad|father|parent|step)/i],
+  ['Partner', /partner|husband|wife|spouse|boyfriend|girlfriend|fianc/i],
+  ['Brothers & sisters', /brother|sister|sibling/i],
+  ['Children', /son|daughter|child|kid|baby/i],
+  ['Grandchildren', /grandson|granddaughter|grandchild/i],
+];
+function groupOf(p) {
+  if (/grandson|granddaughter|grandchild/i.test(p.relation || '')) return 'Grandchildren';
+  if (p.isChild) return 'Children';
+  for (const [g, re] of GROUPS) if (re.test(p.relation || '')) return g;
+  return 'Friends & others';
+}
+let peopleView = 'list';
+function personRow(p) {
+  const n = S.entries.filter(e => (e.peopleIds || []).includes(p.id) || S.books.some(b => b.personId === p.id && (e.bookIds || []).includes(b.id))).length; const a = ageOn(p.birthday);
+  return `<button class="person" data-go="#/person/${p.id}"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span><span style="flex:1"><span class="serif">${esc(p.name)}</span><span class="small muted">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', n + ' memor' + (n === 1 ? 'y' : 'ies')].filter(Boolean).map(esc).join(' · ')}</span></span></button>`;
+}
+function renderPeople(arg) {
+  const kids = children();
+  let list;
+  if (peopleView === 'tree') {
+    const order = ['Grandparents', 'Parents', 'You', 'Partner', 'Brothers & sisters', 'Children', 'Grandchildren', 'Friends & others'];
+    list = order.map(g => {
+      if (g === 'You') return `<div style="text-align:center;margin:14px 0"><span class="chip" aria-pressed="true" style="display:inline-flex"><span class="serif">${esc(S.name || 'You')}</span></span></div>`;
+      const ps = S.people.filter(p => groupOf(p) === g);
+      return ps.length ? `<p class="lbl" style="text-align:center">${g}</p><div class="chips" style="justify-content:center">${ps.map(p => `<button class="chip" data-go="#/person/${p.id}"><span class="serif">${esc(p.name)}</span></button>`).join('')}</div>` : '';
+    }).join('') + `<p class="small muted" style="text-align:center;margin-top:18px">Placed by “who they are to you”. Edit a person to move them.</p>`;
+  } else list = S.people.map(personRow).join('') || `<div class="empty"><span class="serif">No one here yet.</span>Add the people you write about.</div>`;
   $app.innerHTML = `<main class="screen">
     ${header('Your people')}
-    <div style="margin-top:14px">${S.people.map(p => { const n = S.entries.filter(e => (e.peopleIds || []).includes(p.id) || S.books.some(b => b.personId === p.id && (e.bookIds || []).includes(b.id))).length; const a = ageOn(p.birthday); return `<button class="person" data-go="#/person/${p.id}"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span><span style="flex:1"><span class="serif">${esc(p.name)}</span><span class="small muted">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', n + ' memor' + (n === 1 ? 'y' : 'ies')].filter(Boolean).map(esc).join(' · ')}</span></span></button>`; }).join('') || `<div class="empty"><span class="serif">No one here yet.</span>Add the people you write about.</div>`}</div>
+    ${S.teen ? '' : `<div class="seg" role="group" aria-label="View" style="margin-top:12px"><button aria-pressed="${peopleView === 'list'}" data-v="list">List</button><button aria-pressed="${peopleView === 'tree'}" data-v="tree">Family tree</button></div>`}
+    <div style="margin-top:14px">${list}</div>
     <button class="btn ghost block" style="margin-top:14px" id="addp">Add a person</button>
+    ${S.childrenOn && !S.teen ? `<p class="lbl">Children</p>
+    ${kids.length ? `<div class="card">
+      <button class="list-row" style="width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left" data-go="#/kids"><span>Kids mode<br><span class="small muted">Hand the phone over for questions, drawings and voice</span></span><span>→</span></button>
+      <button class="list-row" style="width:100%;border:0;background:none;text-align:left" data-go="#/letters"><span>Sealed letters<br><span class="small muted">Letters that open on a day you choose</span></span><span>→</span></button>
+    </div><p class="small muted">To hand over a child’s file, open their page.</p>` : '<p class="small muted">Mark someone as your child when you add or edit them to use Kids mode, sealed letters and handover.</p>'}` : ''}
   </main>${tabs('people')}`;
   $app.querySelector('#addp').onclick = () => personSheet();
+  const seg = $app.querySelector('.seg'); seg && (seg.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { peopleView = b.dataset.v; renderPeople(); } });
 }
 function personSheet(p) {
   sheet(`<h2>${H(p ? 'Edit ' + p.name : 'Add a person')}</h2>
     <label class="field"><span>Name</span><input id="pn" value="${esc(p ? p.name : '')}" autocomplete="off"></label>
-    <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum"></label>
+    <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum, Grandad"></label>
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
+    <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
     ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them their own book</span></label>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
+    const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
+    rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; };
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = el.querySelector('#pr').value.trim(); rec.birthday = el.querySelector('#pb').value;
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked;
       await DB.put('people', rec);
-      if (!p && el.querySelector('#pbook').checked) await addBook(name, { personId: rec.id });
+      if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
       close(); await load(); route();
     };
@@ -659,42 +1067,64 @@ function renderPerson(id) {
   const p = personById(id); if (!p) return go('#/people');
   const pb = S.books.find(b => b.personId === id);
   const list = S.entries.filter(e => (e.peopleIds || []).includes(id) || (pb && (e.bookIds || []).includes(pb.id)));
+  const letters = S.letters.filter(l => l.toPersonId === id);
   const a = ageOn(p.birthday);
+  const kid = p.isChild && S.childrenOn && !S.teen;
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'People', extra: '<button class="link" id="edit">Edit</button>' })}
     <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
       <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', p.birthday ? 'born ' + fmtShort(p.birthday) : ''].filter(Boolean).map(esc).join(' · ')}</span></span></div>
     <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
+    ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>
+      ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
+    ${letters.length ? `<p class="lbl">Letters to ${esc(p.name)}</p>${letters.map(letterCard).join('')}` : ''}
+    <p class="lbl">Memories</p>
     ${list.map(entryCard).join('') || `<div class="empty"><span class="serif">No memories yet.</span>Tick ${esc(p.name)} under “Who was there” when you write.</div>`}
   </main>${tabs('people')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
+  const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
 }
 
 // ---------- settings, export, restore ----------
 const extFor = (mime, kind) => ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'audio/mpeg': 'mp3', 'audio/aac': 'aac' }[(mime || '').split(';')[0]] || (kind === 'voice' ? 'm4a' : 'jpg'));
 const safeName = (s) => String(s).replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'memory';
 
-async function buildExport() {
-  const [entries, books, people, media] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media')]);
+async function makeExportZip({ entries, books, people, media, name, meta }) {
   const files = [];
   const mediaMeta = media.map(m => ({ id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name || null, seconds: m.seconds || null, createdAt: m.createdAt, file: `media/${m.id}.${extFor(m.mime, m.kind)}` }));
-  const data = { app: 'dear;', format: 1, version: VERSION, exportedAt: new Date().toISOString(), name: S.name, entries, books, people, media: mediaMeta };
+  const data = { app: 'dear;', format: 1, version: VERSION, exportedAt: new Date().toISOString(), name, entries, books, people, media: mediaMeta, meta: meta || {} };
   files.push({ name: 'dear-backup.json', data: JSON.stringify(data, null, 2) });
   const bName = (id) => (books.find(b => b.id === id) || {}).name;
   const pName = (id) => (people.find(p => p.id === id) || {}).name;
-  for (const e of entries.sort((a, b) => a.date.localeCompare(b.date))) {
+  for (const e of [...entries].sort((a, b) => a.date.localeCompare(b.date))) {
     const mm = mediaMeta.filter(m => m.entryId === e.id);
-    const txt = [`${fmtLong(e.date)}`, e.title ? `\n${e.title}\n` : '', e.body || '', '',
+    const head = e.kind === 'letter' ? `Letter to ${e.toPersonId ? (pName(e.toPersonId) || 'someone') : 'future me'}${e.sealed ? `, sealed until ${e.openOn}` : ''}\nWritten ` : '';
+    const txt = [`${head}${fmtLong(e.date)}`, e.title ? `\n${e.title}\n` : '', e.body || '', '',
       (e.bookIds || []).length ? `Books: ${(e.bookIds || []).map(bName).filter(Boolean).map(n => 'dear; ' + n).join(', ')}` : '',
       (e.peopleIds || []).length ? `People: ${(e.peopleIds || []).map(pName).filter(Boolean).join(', ')}` : '',
-      e.mood ? `Mood: ${e.mood}` : '',
+      e.mood ? `Mood: ${e.mood}` : '', e.fav ? 'Favourite' : '',
       mm.length ? `Attachments:\n${mm.map(m => '  ' + m.file).join('\n')}` : ''].filter(x => x !== '').join('\n');
-    files.push({ name: `entries/${e.date} ${safeName(e.title || (e.body || '').split('\n')[0] || 'memory')} ${e.id.slice(0, 4)}.txt`, data: txt + '\n' });
+    files.push({ name: `${e.kind === 'letter' ? 'letters' : 'entries'}/${e.date} ${safeName(e.title || (e.body || '').split('\n')[0] || 'memory')} ${e.id.slice(0, 4)}.txt`, data: txt + '\n' });
   }
   for (const m of media) files.push({ name: `media/${m.id}.${extFor(m.mime, m.kind)}`, data: m.blob });
-  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nmedia/    the original photos and voice recordings\ndear-backup.json  everything else (books, people, dates, moods), used to restore into dear;\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
-  return { blob: await Zip.create(files), counts: { entries: entries.length, media: media.length } };
+  files.push({ name: 'README.txt', data: `dear; export, ${new Date().toLocaleString('en-GB')}\n\nentries/  every memory as plain text, one file each, by date\nletters/  letters, including sealed ones\nmedia/    the original photos, drawings and voice recordings\ndear-backup.json  everything else (books, people, dates, moods, goals), used to restore into dear;\n\nTo restore: open dear; → Settings → Restore from a backup, and choose this file.\n` });
+  return Zip.create(files);
+}
+async function buildExport() {
+  const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
+  return { blob, counts: { entries: entries.length, media: media.length } };
+}
+async function shareOrDownload(blob, fname) {
+  const file = new File([blob], fname, { type: 'application/zip' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: fname }); return true; }
+    catch (err) { if (err.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
 }
 
 async function readBackup(file) {
@@ -719,10 +1149,65 @@ async function restoreFrom(f) {
       const bytes = z.get(m.file);
       await DB.put('media', { id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name, seconds: m.seconds, createdAt: m.createdAt, blob: new Blob([bytes], { type: m.mime }) });
     }
+    for (const [k, v] of Object.entries(data.meta || {})) {
+      if (k === 'goals') { const cur = await DB.getMeta('goals', []); const ids = new Set(cur.map(g => g.id)); await DB.setMeta('goals', [...cur, ...v.filter(g => !ids.has(g.id))]); }
+      else await DB.setMeta(k, v);
+    }
     if (data.name && !S.name) await DB.setMeta('name', data.name);
     await DB.setMeta('onboarded', true);
     await load(); toast('Backup restored'); go('#/home');
   } catch (err) { toast(err.message); }
+}
+
+// Day One JSON export: a zip with <Journal>.json files plus photos/, audios/, videos/.
+async function importDayOne(file) {
+  const close = sheet(`<h2>${H('Reading your Day One export')}</h2><p class="muted" id="dop">Opening the file…</p>`);
+  try {
+    const z = await Zip.read(file);
+    const jsons = [...z.keys()].filter(n => n.toLowerCase().endsWith('.json') && !n.startsWith('__MACOSX'));
+    if (!jsons.length) throw new Error('No Day One journals found. Export as JSON from Day One.');
+    const byBase = new Map(); for (const n of z.keys()) byBase.set(n.split('/').pop().toLowerCase(), n);
+    const find = (folder, md5, ext) => {
+      const cands = [`${md5}.${ext}`, md5].map(x => x.toLowerCase());
+      for (const c of cands) if (byBase.has(c)) return byBase.get(c);
+      for (const [b, n] of byBase) if (b.startsWith(md5.toLowerCase() + '.') && n.toLowerCase().includes(folder)) return n;
+      return null;
+    };
+    let nE = 0, nM = 0, nMissing = 0;
+    const dec = new TextDecoder();
+    for (const jn of jsons) {
+      const data = JSON.parse(dec.decode(z.get(jn)));
+      if (!Array.isArray(data.entries)) continue;
+      const jname = jn.split('/').pop().replace(/\.json$/i, '');
+      let book = S.books.find(b => b.name.toLowerCase() === jname.toLowerCase());
+      if (!book) book = await addBook(jname);
+      for (const d of data.entries) {
+        const when = new Date(d.creationDate || Date.now());
+        let text = (d.text || '').replace(/!\[\]\(dayone-moment:\/+[^)]*\)[ \t]*/g, '').replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1').trim();
+        let title = '';
+        const first = text.split('\n')[0];
+        if (/^#{1,6}\s/.test(first)) { title = first.replace(/^#+\s*/, ''); text = text.split('\n').slice(1).join('\n').trim(); }
+        const tags = (d.tags || []).map(t => t.toLowerCase());
+        const people = S.people.filter(p => tags.includes(p.name.toLowerCase())).map(p => p.id);
+        const tagBooks = S.books.filter(b => tags.includes(b.name.toLowerCase())).map(b => b.id);
+        const e = { id: 'dayone-' + (d.uuid || uid()), date: ymd(when), createdAt: when.toISOString(), title, body: text, mood: null, fav: !!d.starred,
+          bookIds: [...new Set([book.id, ...tagBooks])], peopleIds: people, source: 'Day One' };
+        await saveEntry(e); nE++;
+        const att = [...(d.photos || []).map(x => ['photo', 'photos', x, x.type || 'jpeg']), ...(d.audios || []).map(x => ['voice', 'audios', x, x.format || 'm4a'])];
+        for (const [kind, folder, x, ext] of att) {
+          const path = x.md5 && find(folder, x.md5, ext);
+          if (!path) { nMissing++; continue; }
+          const mime = kind === 'photo' ? ({ jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', heic: 'image/heic', gif: 'image/gif' }[ext] || 'image/jpeg') : ({ m4a: 'audio/mp4', aac: 'audio/aac', mp3: 'audio/mpeg' }[ext] || 'audio/mp4');
+          await DB.put('media', { id: 'dayone-' + (x.identifier || x.md5), entryId: e.id, kind, blob: new Blob([z.get(path)], { type: mime }), mime, createdAt: when.toISOString() });
+          nM++;
+        }
+        if (nE % 25 === 0) { const el = document.getElementById('dop'); if (el) el.textContent = `${nE} entries so far…`; }
+      }
+    }
+    close(); await load();
+    toast(`Imported ${nE} entries and ${nM} photos and recordings${nMissing ? ` (${nMissing} files weren’t in the export)` : ''}`);
+    go('#/books');
+  } catch (err) { close(); toast(err.message); }
 }
 
 async function renderSettings() {
@@ -750,9 +1235,18 @@ async function renderSettings() {
     <input type="file" id="chkfile" accept=".zip,application/zip" class="sr">
     <button class="btn ghost block" style="margin-top:14px" id="restore">Restore from a backup</button>
     <input type="file" id="resfile" accept=".zip,application/zip" class="sr">
+    <p class="lbl">Family</p>
+    <div class="card">
+      <label class="list-row"><span>Children features<br><span class="small muted">Kids mode, sealed letters and handover</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+    </div>
+    <p class="lbl">Bring in your journals</p>
+    <button class="btn ghost block" id="dayone">Import from Day One</button>
+    <input type="file" id="dofile" accept=".zip,application/zip" class="sr">
+    <p class="small muted" style="margin:6px 0 0">In Day One: Settings → Import/Export → Export → JSON. Choose the .zip here. Each Day One journal becomes a book, tags that match people are linked, and photos and audio come too. Importing again updates rather than duplicates.</p>
     <p class="lbl">About this trial</p>
     <div class="card small">
-      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: Kids mode, teen mode, sealed letters, handover, printing books, automatic backups, Face ID and AI prompts.</p>
+      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: ordering printed books, automatic backups, Face ID, and AI prompts and summaries (those need the iPhone app).</p>
       <p class="muted" style="margin:0">Fonts are built in, so dear; works offline and never contacts Google.</p>
     </div>
     <p class="lbl">Start again</p>
@@ -761,6 +1255,10 @@ async function renderSettings() {
   </main>`;
   const q = (s) => $app.querySelector(s);
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
+  q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
+  q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
+  q('#dayone').onclick = () => q('#dofile').click();
+  q('#dofile').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await importDayOne(f); };
   q('#export').onclick = async () => {
     const btn = q('#export'); btn.disabled = true; btn.textContent = 'Preparing…';
     try {
@@ -794,7 +1292,7 @@ async function renderSettings() {
   q('#wipe').onclick = async () => {
     if (!(await confirmSheet('Delete everything?', 'Every memory, photo, voice note, book and person on this phone will be deleted. Export first if you want to keep them. This can’t be undone.', 'Delete everything', true))) return;
     await DB.wipe(); urls.forEach(u => URL.revokeObjectURL(u)); urls.clear();
-    S = { entries: [], books: [], people: [], name: '', lastExport: null, onboarded: false };
+    S = { entries: [], letters: [], books: [], people: [], name: '', lastExport: null, onboarded: false, goals: [], childrenOn: true, teen: false };
     go('#/welcome');
   };
 }
