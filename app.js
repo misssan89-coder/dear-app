@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.12';
+const VERSION = '0.4.13';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -1008,7 +1008,8 @@ async function renderWriter(arg) {
     ${e.kind === 'kids' && e.author ? `<p class="small muted" style="margin:0">Answered by ${esc(personById(e.author)?.name || 'a child')} in Kids mode</p>` : ''}
     <div class="wmeta"><label>Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
     <div class="serif greet" id="greet">${esc(greet)}</div>
-    <input class="title-in" id="title" placeholder="Title (optional)" value="${esc(e.title)}" aria-label="Title">
+    <textarea class="title-in" id="title" rows="1" placeholder="Title (optional)" aria-label="Title">${esc(e.title)}</textarea>
+    ${isNew && params.get('prompt') && PROMPTS.includes(params.get('prompt')) ? `<button class="link small" id="nextq" style="margin:0 0 6px">↻ Ask me another question</button>` : ''}
     <textarea class="body-in" id="body" placeholder="Begin writing…" aria-label="Your memory">${esc(e.body)}</textarea>
     <div id="mediabox"></div>
     <div class="tools">
@@ -1029,7 +1030,15 @@ async function renderWriter(arg) {
   grow();
   if (isNew && !params.get('voice')) setTimeout(() => body.focus(), 50);
   const changed = () => { writer.dirty = true; q('#saved').textContent = ''; clearTimeout(writer.timer); writer.timer = setTimeout(flush, 700); };
-  q('#title').oninput = (ev) => { e.title = ev.target.value; changed(); };
+  const ti = q('#title'), growT = () => { ti.style.height = 'auto'; ti.style.height = ti.scrollHeight + 'px'; };
+  ti.oninput = (ev) => { if (ti.value.includes('\n')) ti.value = ti.value.replace(/\n/g, ' '); e.title = ti.value; growT(); changed(); };
+  ti.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); q('#body').focus(); } };
+  requestAnimationFrame(growT);
+  const nq = q('#nextq');
+  nq && (nq.onclick = () => {
+    const pool = PROMPTS.filter(x => x !== ti.value); const next = pool[Math.floor(Math.random() * pool.length)];
+    ti.value = next; e.title = next; growT(); if (writer.saved || (e.body || '').trim()) changed();
+  });
   body.oninput = (ev) => { e.body = ev.target.value; grow(); changed(); };
   q('#date').onchange = (ev) => { if (ev.target.value) { e.date = ev.target.value; q('#moodq').textContent = e.date === today() ? 'How did today feel?' : 'How did that day feel?'; changed(); } };
   const drawChaps = () => {
