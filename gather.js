@@ -10,7 +10,7 @@ function aboutPerson(e, pid) {
 
 // The memories in a book, chapter by chapter. A chapter linked to a person gathers every memory about them by itself.
 function bookLayout(b) {
-  const links = b.chapterLinks || {};
+  const links = b.chapterLinks || {}, skip = b.chapterSkip || {};
   const chapters = (b.chapters || []).map(name => ({ name, personId: links[name] && personById(links[name]) ? links[name] : null, entries: [] }));
   const rest = [], all = [];
   const list = [...S.entries].sort((a, c) => a.date.localeCompare(c.date) || (a.createdAt || '').localeCompare(c.createdAt || ''));
@@ -18,7 +18,7 @@ function bookLayout(b) {
     const own = (e.bookIds || []).includes(b.id);
     const ch = own ? (e.chapters || {})[b.id] : null;
     let placed = false;
-    for (const c of chapters) if ((own && ch === c.name) || (c.personId && aboutPerson(e, c.personId))) { c.entries.push(e); placed = true; }
+    for (const c of chapters) if ((own && ch === c.name) || (c.personId && aboutPerson(e, c.personId) && !(skip[c.name] || []).includes(e.id))) { c.entries.push(e); placed = true; }
     if (own && !placed) rest.push(e);
     if (own || placed) all.push(e);
   }
@@ -195,7 +195,9 @@ function booksHelpSheet() {
       <p><b>Chapters keep a book in order.</b> Make them when you create a book, or later from Edit. Pick a ready-made set (a life story, a child’s book) to start quickly.</p>
       <p><b>Already written something?</b> You don’t need to start again. In a book, tap “Add memories you’ve written” and tick them. Or in Journal, tap Select, tick memories, then “Put in a book”.</p>
       <p><b>People can be chapters.</b> A family book can give everyone their own chapter. It fills itself with every memory about that person, now and later.</p>
-      <p><b>Save as PDF</b> turns any book into pages you can print or keep.</p>
+      <p><b>Swipe a memory left</b> in a book to take it out of its chapter, or out of the book. It always stays in your journal.</p>
+      <p><b>A whole year?</b> On the Books screen, tap “A year in one book”. Every memory from that year goes in, a chapter for each month.</p>
+      <p><b>Preview</b> shows the book page by page. When it looks right, save it as a PDF to print or keep.</p>
     </div>
     <button class="btn block" data-x style="margin-top:8px">Got it</button>`, (el, close) => { el.querySelector('[data-x]').onclick = close; });
 }
@@ -276,7 +278,9 @@ function chaptersSheet(book) {
       }
       const links = {};
       for (const r of keep) if (r.orig && book.chapterLinks && book.chapterLinks[r.orig]) links[r.name] = book.chapterLinks[r.orig];
-      book.chapters = keep.map(r => r.name); book.chapterLinks = links;
+      const skips = {};
+      for (const r of keep) if (r.orig && book.chapterSkip && book.chapterSkip[r.orig]) skips[r.name] = book.chapterSkip[r.orig];
+      book.chapters = keep.map(r => r.name); book.chapterLinks = links; book.chapterSkip = skips;
       await DB.put('books', book);
       close(); await load(); toast('Chapters saved'); route();
     };

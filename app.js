@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.7';
+const VERSION = '0.4.9';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -107,6 +107,7 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); inst
 window.addEventListener('appinstalled', () => { installEvt = null; const n = document.getElementById('installnote'); if (n) n.remove(); });
 document.addEventListener('click', async (e) => { if (!e.target.closest('#installbtn') || !installEvt) return; const ev = installEvt; installEvt = null; ev.prompt(); try { await ev.userChoice; } catch (_) {} });
 const isAndroid = () => /Android/i.test(navigator.userAgent);
+const recStart = (rec) => /mp4/.test(rec.mimeType || '') ? rec.start() : rec.start(1000);
 const pickAudioType = () => ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 const isIOSSafari = () => isIOS() && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -197,6 +198,7 @@ async function route() {
     case 'kids': return renderKids(arg);
     case 'private': return renderPrivate(arg);
     case 'print': return renderPrint(arg);
+    case 'preview': return renderPreview(arg);
     default: return renderHome();
   }
 }
@@ -683,7 +685,57 @@ function kidsCard() {
   return `<div class="kidcard"><button class="kidtop" data-go="#/kids"><span class="kidmic" aria-hidden="true">${icon('mic', 26)}</span><span style="flex:1"><span class="serif" style="font-size:24px;display:block;line-height:1.1">Kids mode</span><span class="small">Hand the phone over. They answer a question out loud, then play it back.</span></span></button>
     <div class="kidnames" role="group" aria-label="Whose turn is it?">${kids.map(p => `<button data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif">${esc(p.name)}</span></button>`).join('')}</div></div>`;
 }
-const KID_QS = ['What’s your favourite thing to do right now?', 'Who is your best friend, and why?', 'What do you want to be when you grow up?', 'What’s the funniest thing that happened this week?', 'What’s your favourite food?', 'If you had a superpower, what would it be?', 'What makes you feel happy?', 'What’s something you’re really good at?', 'Where would you love to go?', 'What’s your favourite story or film?', 'What do you love about your family?', 'What was the best part of today?', 'What scares you a little bit?', 'What would you like to learn?', 'Draw your house and who lives there.', 'Draw your favourite animal.'];
+// Each question has a version to say or write and a version to draw. `d: 1` opens on drawing first.
+const KID_QS = [
+  { q: 'What’s your favourite thing to do right now?', draw: 'Draw yourself doing your favourite thing.' },
+  { q: 'Who is your best friend, and why?', draw: 'Draw you and your best friend playing together.' },
+  { q: 'What do you want to be when you grow up?', draw: 'Draw yourself as a grown-up, doing your dream job.' },
+  { q: 'What’s the funniest thing that happened this week?', draw: 'Draw the funniest thing that happened this week.' },
+  { q: 'What’s your favourite food?', draw: 'Draw your favourite food on a big plate.' },
+  { q: 'If you had a superpower, what would it be?', draw: 'Draw yourself using your superpower.' },
+  { q: 'What makes you feel happy?', draw: 'Draw something that makes you happy.' },
+  { q: 'What’s something you’re really good at?', draw: 'Draw yourself doing something you’re really good at.' },
+  { q: 'Where would you love to go?', draw: 'Draw a place you would love to go.' },
+  { q: 'What’s your favourite story or film?', draw: 'Draw your favourite character from a story or film.' },
+  { q: 'What do you love about your family?', draw: 'Draw your whole family. Don’t forget the pets!' },
+  { q: 'What was the best part of today?', draw: 'Draw the best part of today.' },
+  { q: 'What scares you a little bit?', draw: 'Draw something a bit scary, then give it a silly hat.' },
+  { q: 'What would you like to learn?', draw: 'Draw yourself learning something new.' },
+  { q: 'Who lives in your house?', draw: 'Draw your house and who lives there.', d: 1 },
+  { q: 'What’s your favourite animal, and why?', draw: 'Draw your favourite animal.', d: 1 },
+  { q: 'What’s the weather like today?', draw: 'Draw what the sky looks like today.', d: 1 },
+  { q: 'If you had a pet monster, what would it be like?', draw: 'Draw a friendly monster and give it a name.', d: 1 },
+  { q: 'What would you like for your birthday?', draw: 'Draw your dream birthday cake.', d: 1 },
+  { q: 'What would you build if you could build anything?', draw: 'Draw something amazing you would build.', d: 1 },
+  { q: 'What’s your favourite toy?', draw: 'Draw your favourite toy.', d: 1 },
+];
+// A child's drawings: kids memories with a picture, newest first.
+async function kidArt(pid) {
+  const byId = new Map(S.entries.filter(e => e.kind === 'kids').map(e => [e.id, e]));
+  return (await DB.all('media')).filter(m => m.kind === 'photo' && byId.has(m.entryId) && (!pid || byId.get(m.entryId).author === pid))
+    .map(m => ({ m, e: byId.get(m.entryId) })).sort((a, b) => (b.m.createdAt || '').localeCompare(a.m.createdAt || ''));
+}
+function artGrid(list) {
+  return `<div class="kart">${list.map(({ m, e }) => `<button class="kartile" data-art="${m.id}"><img data-media="${m.id}" alt="${esc(e.title || 'Drawing')}"><span>${esc(e.title || 'Drawing')}</span></button>`).join('')}</div>`;
+}
+async function bindArt(box, list, redraw) {
+  for (const { m } of list) { const img = box.querySelector(`img[data-media="${m.id}"]`); if (img) img.src = await mediaUrl(m); }
+  box.onclick = async (ev) => {
+    const t = ev.target.closest('[data-art]'); if (!t) return;
+    const it = list.find(x => x.m.id === t.dataset.art); if (!it) return;
+    const who = personById(it.e.author);
+    sheet(`<img class="kartbig" alt="" src="${await mediaUrl(it.m)}"><p class="small muted" style="margin:8px 0 4px">${esc(who ? who.name : '')} · ${fmtShort(it.e.date)}${it.e.prompt && it.e.prompt !== it.e.title ? ' · ' + esc(it.e.prompt) : ''}</p>
+      <label class="lbl" for="artname">What is it called?</label><input class="search" id="artname" maxlength="80" value="${esc(it.e.title || '')}">
+      <div class="row" style="margin-top:12px"><button class="btn ghost" data-x>Close</button><button class="btn" data-ok>Save name</button></div>`, (el, close) => {
+      el.querySelector('[data-x]').onclick = close;
+      el.querySelector('[data-ok]').onclick = async () => {
+        const v = el.querySelector('#artname').value.trim(); if (!v) return;
+        if (!it.e.prompt) it.e.prompt = it.e.title;
+        it.e.title = v; await saveEntry(it.e); close(); await load(); toast('Name saved'); redraw();
+      };
+    });
+  };
+}
 async function renderKids(arg) {
   document.body.dataset.kids = '1';
   const exit = `<button class="link small" id="gexit" style="font-size:13px">Grown-up exit</button>`;
@@ -709,6 +761,7 @@ async function renderKids(arg) {
       <div style="margin-top:28px">${beaver('voice', 80)}</div><h1 style="margin:8px 0 24px">${H('Whose turn is it?')}</h1>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => { const n = theirs(p.id).length; return `<div class="kidtile"><button class="card" style="width:100%;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px" data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span><span class="small muted">${n ? n + ' recording' + (n === 1 ? '' : 's') : 'No recordings yet'}</span></button>
         <button class="kspeak" data-speak="${p.id}" aria-label="Listen to ${esc(p.name)}" ${n ? '' : 'disabled'}>${speakerIcon(false)}</button></div>`; }).join('')}</div>
+    <button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">🖍 Drawing collection</button>
     </main>`;
     bindExit();
     const refresh = () => $app.querySelectorAll('[data-speak]').forEach(b => { const on = VP.id && theirs(b.dataset.speak).some(m => m.id === VP.id) && VP.audio && !VP.audio.paused; b.innerHTML = speakerIcon(on); b.classList.toggle('on', !!on); });
@@ -722,19 +775,38 @@ async function renderKids(arg) {
     });
     return;
   }
+  if (arg === '_art') {
+    const kids = children(); let who = '';
+    $app.innerHTML = `<main class="screen full"><div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Back</span></button>${exit}</div>
+      <h1 style="margin:10px 0 6px;text-align:center">${H('Drawing collection')}</h1><p class="small muted" style="text-align:center;margin:0">Tap a drawing to see it big or give it a name.</p>
+      <div class="chips scrollx" id="artwho" style="margin:14px 0 4px"></div><div id="artbody"></div></main>`;
+    bindExit();
+    const drawArt = async () => {
+      const all = await kidArt(), body = $app.querySelector('#artbody');
+      $app.querySelector('#artwho').innerHTML = `<button class="chip" data-w="" aria-pressed="${!who}">Everyone · ${all.length}</button>` + kids.map(c => `<button class="chip" data-w="${c.id}" aria-pressed="${who === c.id}">${esc(c.name)} · ${all.filter(x => x.e.author === c.id).length}</button>`).join('');
+      const groups = kids.filter(c => !who || c.id === who).map(c => [c, all.filter(x => x.e.author === c.id)]).filter(([, l]) => l.length);
+      body.innerHTML = groups.length ? groups.map(([c, l]) => `<p class="serif" style="font-size:22px;margin:20px 0 8px">${esc(c.name)}’s drawings</p>${artGrid(l)}`).join('') : `<div class="empty">${beaver('voice')}<span class="serif">No drawings yet.</span>Pick a name, then tap “Draw it”.</div>`;
+      await bindArt(body, all, drawArt);
+    };
+    $app.querySelector('#artwho').onclick = (e) => { const c = e.target.closest('[data-w]'); if (c) { who = c.dataset.w; drawArt(); } };
+    drawArt();
+    return;
+  }
   const p = personById(arg); if (!p) return go('#/kids');
-  const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).map(e => e.title));
-  const left = KID_QS.filter(q => !asked.has(q));
-  const qn = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
-  const draw = qn.startsWith('Draw');
+  const asked = new Set(S.entries.filter(e => e.kind === 'kids' && e.author === p.id).flatMap(e => [e.title, e.prompt]));
+  const left = KID_QS.filter(k => !asked.has(k.q) && !asked.has(k.draw));
+  const kq = left.length ? left[Math.floor(Math.random() * left.length)] : KID_QS[Math.floor(Math.random() * KID_QS.length)];
+  const draw = !!kq.d;
+  let qn = draw ? kq.draw : kq.q; // what the child sees, and the memory's title
   $app.innerHTML = `<main class="screen full" style="text-align:center">
     <div class="top"><button class="back" data-go="#/kids">${icon('back')}<span>Someone else</span></button>${exit}</div>
     <p class="serif" style="font-size:22px;margin:10px 0 0">Hi ${esc(p.name)}!</p>
-    <h1 style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
+    <h1 id="kq" style="margin:10px 0 18px;font-size:30px">${esc(qn)}</h1>
     <div id="area"></div>
     <div class="row kidbtns" style="margin-top:14px"><button class="btn ghost" id="mVoice">${icon('mic', 20)} Say it</button><button class="btn ghost" id="mDraw">✏︎ Draw it</button><button class="btn ghost" id="mType">Aa Write it</button></div>
     <button class="link" id="skipq" style="margin-top:10px">Another question</button>
     <div id="krecs" style="text-align:left"></div>
+    <div id="kart" style="text-align:left"></div>
   </main>
   ${children().length > 1 ? `<nav class="kidtabs" aria-label="Whose turn is it?">${children().map(c => `<button data-go="#/kids/${c.id}" ${c.id === p.id ? 'aria-current="page"' : ''}><span class="av serif" style="background:${c.color || '#B5BDAC'}">${esc(c.name[0])}</span><span>${esc(c.name)}</span></button>`).join('')}</nav>` : ''}`;
   bindExit();
@@ -743,39 +815,56 @@ async function renderKids(arg) {
     const ids = new Set(S.entries.map(e => e.id));
     const recs = (await DB.all('media')).filter(m => m.kind === 'voice' && m.speakerId === p.id && ids.has(m.entryId)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 6);
     const box = $app.querySelector('#krecs'); if (!box) return;
-    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${fmtShort(e.date)}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
+    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${fmtShort(e.date)}${isBroken(m) ? ' · <b class="vbad">Can’t play</b>' : ''}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
     const byId = new Map(recs.map(m => [m.id, m]));
-    VP.onchange = () => box.querySelectorAll('.vrow').forEach(r => { const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused; r.querySelector('.vplay').innerHTML = playIcon(playing); r.querySelector('.vbar i').style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0'; });
+    VP.onchange = () => box.querySelectorAll('.vrow').forEach(r => { const d = r.querySelector('.d'); if (VP.broken.has(r.dataset.v) && !d.querySelector('.vbad')) d.insertAdjacentHTML('beforeend', ' · <b class="vbad">Can’t play</b>'); const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused; r.querySelector('.vplay').innerHTML = playIcon(playing); r.querySelector('.vbar i').style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0'; });
     box.onclick = (e) => { const b = e.target.closest('[data-kplay]'); if (b) vpPlay(byId.get(b.dataset.kplay)); };
   };
   drawRecs();
+  // Their own drawings, to look at and name.
+  const drawArtOwn = async () => {
+    const list = await kidArt(p.id), box = $app.querySelector('#kart'); if (!box) return;
+    box.innerHTML = list.length ? `<div class="row" style="margin:22px 0 8px"><p class="lbl" style="flex:1;margin:0">${esc(p.name)}’s drawings · ${list.length}</p><button class="link small" data-go="#/kids/_art">See all</button></div>${artGrid(list.slice(0, 6))}` : '';
+    await bindArt(box, list, drawArtOwn);
+  };
+  drawArtOwn();
   const area = $app.querySelector('#area');
-  const saveKid = async (body, blob, kind) => {
+  const saveKid = async (body, blob, kind, seconds, name) => {
     const book = S.books.find(b => b.personId === p.id);
-    const e = { ...newEntry(), kind: 'kids', author: p.id, title: qn, body: body || '', bookIds: book ? [book.id] : [], peopleIds: [p.id] };
+    const e = { ...newEntry(), kind: 'kids', author: p.id, title: name || qn, prompt: qn, body: body || '', bookIds: book ? [book.id] : [], peopleIds: [p.id] };
     await saveEntry(e);
-    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, speakerId: kind === 'voice' ? p.id : undefined, createdAt: new Date().toISOString() });
-    await load(); drawRecs();
+    if (blob) await DB.put('media', { id: uid(), entryId: e.id, kind, blob, mime: blob.type, speakerId: kind === 'voice' ? p.id : undefined, seconds: seconds || undefined, createdAt: new Date().toISOString() });
+    await load(); drawRecs(); drawArtOwn();
     area.innerHTML = `<div class="card" style="padding:28px"><span class="serif" style="font-size:28px">Thank you, ${esc(p.name)}!</span><p class="muted">It’s saved in your book.</p><button class="btn" id="again">Next question</button></div>`;
     area.querySelector('#again').onclick = () => renderKids(p.id);
   };
   const voiceUI = () => {
     area.innerHTML = `<button class="btn" id="kr" style="width:160px;height:160px;border-radius:80px;font-size:18px;flex-direction:column">${icon('mic', 40)}<span>Tap to talk</span></button>`;
-    let rec = null, chunks = [], stream;
+    let rec = null, chunks = [], stream, busy = false, started = 0;
     area.querySelector('#kr').onclick = async () => {
       const b = area.querySelector('#kr');
-      if (rec) { rec.stop(); return; }
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { toast('Ask a grown-up to allow the microphone.'); return; }
+      if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+      if (busy) return; busy = true; // a quick second tap must not start two recorders
+      if (!navigator.mediaDevices || !window.MediaRecorder) { busy = false; toast('Voice notes aren’t supported in this browser.'); return; }
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { busy = false; toast('Ask a grown-up to allow the microphone.'); return; }
       const type = pickAudioType();
       rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined); chunks = [];
       rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
-      rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); saveKid('', new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' }), 'voice'); };
-      rec.start(1000); b.style.background = '#8A3B2E'; b.innerHTML = `${icon('stop', 40)}<span>Tap when done</span>`;
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
+        const secs = Math.round((Date.now() - started) / 1000);
+        if (!blob.size || secs < 1) { rec = null; busy = false; toast('That one didn’t record. Try again and talk a little longer.'); voiceUI(); return; }
+        saveKid('', blob, 'voice', secs);
+      };
+      started = Date.now(); recStart(rec); b.style.background = '#8A3B2E'; b.innerHTML = `${icon('stop', 40)}<span>Tap when done</span>`;
     };
   };
   const drawUI = () => {
-    area.innerHTML = `<canvas id="cv" width="900" height="900" style="width:100%;max-width:420px;aspect-ratio:1;background:#fff;border:1px solid var(--linen);border-radius:16px;touch-action:none"></canvas>
+    area.innerHTML = `<div class="chips" id="dmode" style="justify-content:center;margin:0 0 10px"><button class="chip" data-m="idea" aria-pressed="true">Use this idea</button><button class="chip" data-m="own" aria-pressed="false">My own drawing</button></div>
+      <canvas id="cv" width="900" height="900" style="width:100%;max-width:420px;aspect-ratio:1;background:#fff;border:1px solid var(--linen);border-radius:16px;touch-action:none"></canvas>
       <div class="chips" style="justify-content:center;margin:10px 0" id="cols">${['#30312D', '#8A3B2E', '#3F6FB5', '#4F8A4B', '#E0A030', '#B05A9A'].map((c, i) => `<button class="chip" data-c="${c}" aria-label="Colour" aria-pressed="${i === 0}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>
+      <input class="search" id="dname" maxlength="80" placeholder="What is it? Give it a name" aria-label="Name your drawing" style="max-width:420px;margin:0 auto 10px">
       <div class="row"><button class="btn ghost" id="clr">Start again</button><button class="btn" id="dsave">Save drawing</button></div>`;
     const cv = area.querySelector('#cv'), ctx = cv.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 900); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 12; ctx.strokeStyle = '#30312D';
@@ -785,15 +874,25 @@ async function renderKids(arg) {
     cv.onpointermove = (e) => { if (!down) return; const [x, y] = pt(e); ctx.lineTo(x, y); ctx.stroke(); };
     cv.onpointerup = cv.onpointercancel = () => { down = false; };
     area.querySelector('#cols').onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; ctx.strokeStyle = c.dataset.c; area.querySelectorAll('#cols .chip').forEach(x => x.setAttribute('aria-pressed', x === c)); };
+    // Draw the idea shown, or anything they like.
+    area.querySelector('#dmode').onclick = (e) => {
+      const c = e.target.closest('[data-m]'); if (!c) return;
+      area.querySelectorAll('#dmode .chip').forEach(x => x.setAttribute('aria-pressed', x === c));
+      const own = c.dataset.m === 'own';
+      ask(own ? 'Draw anything you like!' : kq.draw); if (own) qn = 'My own drawing';
+      area.querySelector('#dname').placeholder = own ? 'What did you draw? Give it a name' : 'What is it? Give it a name';
+    };
     area.querySelector('#clr').onclick = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 900, 900); drew = false; };
-    area.querySelector('#dsave').onclick = () => { if (!drew) return; cv.toBlob(b => saveKid('', b, 'photo'), 'image/png'); };
+    area.querySelector('#dsave').onclick = () => { if (!drew) return; const nm = area.querySelector('#dname').value.trim(); cv.toBlob(b => saveKid('', b, 'photo', 0, nm), 'image/png'); };
   };
   const typeUI = () => {
     area.innerHTML = `<textarea id="kt" class="search" style="min-height:160px;border-radius:16px;padding:14px;font-size:20px" aria-label="Your answer"></textarea><button class="btn block" id="ksave">Save</button>`;
     area.querySelector('#ksave').onclick = () => { const v = area.querySelector('#kt').value.trim(); if (v) saveKid(v); };
     area.querySelector('#kt').focus();
   };
-  $app.querySelector('#mVoice').onclick = voiceUI; $app.querySelector('#mDraw').onclick = drawUI; $app.querySelector('#mType').onclick = typeUI;
+  // Drawing gets a drawing prompt; talking and writing get the question.
+  const ask = (t) => { qn = t; $app.querySelector('#kq').textContent = t; };
+  $app.querySelector('#mVoice').onclick = () => { ask(kq.q); voiceUI(); }; $app.querySelector('#mDraw').onclick = () => { ask(kq.draw); drawUI(); }; $app.querySelector('#mType').onclick = () => { ask(kq.q); typeUI(); };
   $app.querySelector('#skipq').onclick = () => renderKids(p.id);
   draw ? drawUI() : voiceUI();
 }
@@ -938,7 +1037,9 @@ async function drawMedia() {
       <button class="spk" data-spk="${m.id}">Speaking: <b>${esc(m.speakerId ? speakerName(m.speakerId).replace(' (you)', '') : 'who?')}</b> <span aria-hidden="true">›</span></button></div>`).join('')}`;
   for (const m of writer.media) {
     const u = await mediaUrl(m);
-    const el = box.querySelector(`[data-media="${m.id}"],[data-audio="${m.id}"]`); if (el) el.src = u;
+    const el = box.querySelector(`[data-media="${m.id}"],[data-audio="${m.id}"]`); if (!el) continue;
+    if (el.tagName === 'AUDIO') el.onerror = () => { if (el.closest('.voice') && !el.closest('.voice').querySelector('.vbroken')) el.closest('.voice').insertAdjacentHTML('beforeend', `<p class="small vbroken">${esc(BROKEN_MSG)}</p>`); };
+    el.src = u;
   }
   const removeOne = async (id) => { await DB.del('media', id); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
   box.onclick = async (ev) => {
@@ -968,11 +1069,11 @@ async function toggleRecording() {
     const w = writer; if (!w) return; w.rec = null;
     btn.classList.remove('rec'); btn.innerHTML = `${icon('mic', 18)} Voice`;
     const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
-    if (!blob.size) return;
+    if (!blob.size) { toast('Nothing was recorded. Please try again.'); return; }
     const m = { id: uid(), entryId: w.e.id, kind: 'voice', blob, mime: blob.type, seconds: Math.round((Date.now() - started) / 1000), speakerId: 'me', createdAt: new Date().toISOString() };
     w.media.push(m); await ensureSaved(); await DB.put('media', m); drawMedia(); markSaved();
   };
-  rec.start(1000); writer.rec = rec;
+  recStart(rec); writer.rec = rec;
   btn.classList.add('rec');
   const tick = () => { const s = Math.round((Date.now() - started) / 1000); btn.innerHTML = `${icon('stop', 18)} Stop · ${Math.floor(s / 60)}:${pad(s % 60)}`; };
   tick(); writer.recTick = setInterval(tick, 1000);
@@ -1019,17 +1120,20 @@ function renderBooks() {
       <button class="cover add" id="addbook">+ New book</button>
     </div>
     ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
+    ${newBookIdeasHtml()}
     ${bookIdeas()}
     ${S.teen ? '' : `<p class="lbl">Your years</p>
+    <button class="card" id="yearbook" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px;margin-bottom:8px"><span><span class="serif" style="font-size:19px">A year in one book</span><br><span class="small muted">Every memory from a year, a chapter for each month</span></span><span>→</span></button>
     <div class="row"><button class="cover" style="background-color:#30312D;color:#F8F6F1;aspect-ratio:auto;min-height:110px" data-go="#/review/${y}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y}</span><span class="n">Your year in review</span></span></button>
     <button class="cover" style="background-color:#E3DBCE;aspect-ratio:auto;min-height:110px" data-go="#/plan/${y + 1}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y + 1}</span><span class="n">Your plan</span></span></button></div>`}
     <p class="lbl">Letters</p>
     <button class="card" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px" data-go="#/letters"><span>Sealed letters</span><span class="muted small">${S.letters.length}</span></button>
     <p class="lbl">Print or export</p>
-    <div class="card"><p style="margin:0 0 8px">Open a book and tap <b>Save as PDF</b> to make a printable copy. Ordering printed books comes later.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
+    <div class="card"><p style="margin:0 0 8px">Open a book and tap <b>Preview & print</b> to see it page by page, then save it as a PDF. Ordering printed books comes later.</p><button class="btn ghost" data-go="#/settings">Export everything</button></div>
   </main>${tabs('books')}`;
   $app.querySelector('#addbook').onclick = () => bookSheet();
-  bindBookIdeas($app);
+  bindBookIdeas($app); bindNewBookIdeas($app);
+  const yb = $app.querySelector('#yearbook'); yb && (yb.onclick = () => yearBookSheet());
 }
 function bookSheet(book, preset) {
   sheet(`<h2>${H(book ? 'Edit book' : 'A new book')}</h2>
@@ -1072,24 +1176,27 @@ function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const person = b.personId ? personById(b.personId) : null;
-  const card = (e) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + entryCard(e); };
+  const card = (e, ch) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + `<div class="vswipe" data-tsw="${e.id}" data-ch="${esc(ch || '')}"><span class="vunder" aria-hidden="true">Take out</span>${entryCard(e)}</div>`; };
   let body = '';
   if (L.chapters.length) {
     L.chapters.forEach((ch, i) => {
       const lp = ch.personId ? personById(ch.personId) : null;
       const add = lp ? `#/write/new?person=${lp.id}&book=${b.id}&chapter=${encodeURIComponent(ch.name)}` : `#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch.name)}`;
       body += `<div class="chap" id="ch-${i}"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${roman(i + 1)}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
-        ${ch.entries.map(card).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
+        ${ch.entries.map(e => card(e, ch.name)).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
     });
-    if (L.rest.length) body += `<h3 id="ch-rest" style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(card).join('')}`;
-  } else body = list.map(card).join('');
+    body += `<button class="addchap" id="addch2">${icon('plus', 18)} Add a chapter</button>`;
+    if (L.rest.length) body += `<h3 id="ch-rest" style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(e => card(e)).join('')}`;
+  } else body = list.map(e => card(e)).join('');
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
-    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
-    <div class="chips"><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : '<button class="chip" id="arr">+ Chapters</button>'}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
+    <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
     ${contentsHtml(L)}
+    ${bookIdeasCard(b)}
+    ${list.length ? '<p class="small muted" style="margin:14px 0 0">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</p>' : ''}
     ${list.length || L.chapters.length ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
@@ -1097,7 +1204,14 @@ function renderBook(id) {
   $app.querySelector('#addm').onclick = () => memoriesPickerSheet(b);
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
-  $app.querySelector('#arr').onclick = () => chaptersSheet(b);
+  const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
+  $app.querySelector('#addch').onclick = () => newChapterSheet(b);
+  const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
+  bindBookIdeasCard($app, b);
+  swipeRows($app.querySelector('main'), '[data-tsw]', async (row, back) => {
+    const msg = await takeOut(b, row.dataset.tsw, row.dataset.ch || null);
+    await load(); toast(msg); route();
+  });
   const ct = $app.querySelector('.contents');
   ct && (ct.onclick = (e) => { const a = e.target.closest('[data-jump]'); if (!a) return; e.preventDefault(); const t = document.getElementById('ch-' + a.dataset.jump); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }

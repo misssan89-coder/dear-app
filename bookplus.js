@@ -1,0 +1,261 @@
+// dear; — more for books: a page-by-page preview before printing, a whole year as one book,
+// taking a memory out of a chapter, and ideas worked out from your own memories (on this phone, no AI).
+'use strict';
+
+// MONTHS (January…December) comes from app.js.
+const SEASONS = [['Winter', [11, 0, 1]], ['Spring', [2, 3, 4]], ['Summer', [5, 6, 7]], ['Autumn', [8, 9, 10]]];
+
+// ---------- a chapter: add one, take a memory out of one ----------
+function newChapterSheet(book) {
+  sheet(`<h2>${H('A new chapter')}</h2>
+    <label class="field"><span>Chapter name</span><input id="ncn" maxlength="80" placeholder="e.g. Our first home"></label>
+    <div class="chips" id="ncs" style="margin:0 0 6px">${chapterIdeasFor(book).slice(0, 6).map(n => `<button class="chip" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Add chapter</button></div>`, (el, close) => {
+    el.querySelector('#ncs').onclick = (e) => { const c = e.target.closest('[data-n]'); if (c) el.querySelector('#ncn').value = c.dataset.n; };
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('[data-ok]').onclick = async () => {
+      const n = el.querySelector('#ncn').value.trim(); if (!n) return;
+      if ((book.chapters || []).includes(n)) { toast('There’s already a chapter called that.'); return; }
+      await addChapter(book, n); close(); await load(); toast(`Chapter ${roman(book.chapters.length)} added`); route();
+    };
+  });
+}
+// Out of its chapter (it stays in the book), or out of the book when it has no chapter. The memory itself is never deleted.
+async function takeOut(book, entryId, chapterName) {
+  const e = S.entries.find(x => x.id === entryId); if (!e) return;
+  const links = book.chapterLinks || {};
+  if (chapterName && links[chapterName]) {
+    // A person chapter gathers memories by itself, so remember to leave this one out.
+    book.chapterSkip = book.chapterSkip || {};
+    const s = book.chapterSkip[chapterName] = book.chapterSkip[chapterName] || [];
+    if (!s.includes(e.id)) s.push(e.id);
+    await DB.put('books', book);
+    return 'Taken out of this chapter. The memory is still in your journal.';
+  }
+  if (chapterName) {
+    if (e.chapters) delete e.chapters[book.id];
+    await saveEntry(e);
+    return 'Moved to “Not in a chapter yet”. The memory is still in your journal.';
+  }
+  e.bookIds = (e.bookIds || []).filter(id => id !== book.id);
+  if (e.chapters) delete e.chapters[book.id];
+  await saveEntry(e);
+  return 'Taken out of this book. The memory is still in your journal.';
+}
+
+// ---------- a whole year as one book ----------
+function entryYears() {
+  const c = {};
+  for (const e of S.entries) { const y = (e.date || '').slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }
+  return Object.entries(c).sort((a, b) => b[0].localeCompare(a[0]));
+}
+function yearBookSheet(year) {
+  const years = entryYears();
+  if (!years.length) { toast('Write a memory first, then you can gather a year into a book.'); return; }
+  let y = String(year || years[0][0]), by = 'month';
+  sheet(`<h2>${H('A year in one book')}</h2>
+    <p class="muted small" style="margin:4px 0 10px">Every memory from the year goes into one book, in date order. You can move, rename, add or take out chapters and memories afterwards.</p>
+    <p class="lbl" style="margin-top:6px">Which year?</p><div class="chips" id="yy">${years.map(([k, n]) => `<button class="chip" data-y="${k}" aria-pressed="${k === y}">${k} · ${n}</button>`).join('')}</div>
+    <p class="lbl">Chapters</p><div class="chips" id="yb">
+      <button class="chip" data-b="month" aria-pressed="true">A chapter for each month</button>
+      <button class="chip" data-b="season" aria-pressed="false">A chapter for each season</button>
+      <button class="chip" data-b="none" aria-pressed="false">No chapters</button></div>
+    <label class="field" style="margin-top:12px"><span>dear; …</span><input id="yn" maxlength="60"></label>
+    <p class="small muted" id="ysum" style="margin:0"></p>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Make the book</button></div>`, (el, close) => {
+    const nameIn = el.querySelector('#yn');
+    const sum = () => {
+      const list = S.entries.filter(e => e.date.startsWith(y));
+      const chs = yearChapters(list, by);
+      const existing = S.books.find(b => b.name === nameIn.value.trim() && !b.personId);
+      el.querySelector('#ysum').textContent = `${list.length} memor${list.length === 1 ? 'y' : 'ies'}${chs.length ? ` in ${chs.length} chapter${chs.length === 1 ? '' : 's'}` : ''}.${existing ? ' You already have this book, so they’ll be added to it.' : ''}`;
+    };
+    const setY = (k) => { const old = y; y = k; if (!nameIn.value || nameIn.value === old) nameIn.value = k; el.querySelectorAll('#yy .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.y === y)); sum(); };
+    nameIn.value = y; nameIn.oninput = sum;
+    el.querySelector('#yy').onclick = (e) => { const c = e.target.closest('[data-y]'); if (c) setY(c.dataset.y); };
+    el.querySelector('#yb').onclick = (e) => { const c = e.target.closest('[data-b]'); if (!c) return; by = c.dataset.b; el.querySelectorAll('#yb .chip').forEach(x => x.setAttribute('aria-pressed', x === c)); sum(); };
+    sum();
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('[data-ok]').onclick = async () => {
+      const name = nameIn.value.trim() || y;
+      const list = S.entries.filter(e => e.date.startsWith(y));
+      const book = S.books.find(b => b.name === name && !b.personId) || await addBook(name);
+      const chs = yearChapters(list, by);
+      for (const c of chs) if (!(book.chapters || []).includes(c)) { book.chapters = book.chapters || []; book.chapters.push(c); }
+      await DB.put('books', book);
+      for (const e of list) {
+        e.bookIds = e.bookIds || []; if (!e.bookIds.includes(book.id)) e.bookIds.push(book.id);
+        const c = chapterForDate(e.date, by);
+        if (c && !(e.chapters || {})[book.id]) { e.chapters = e.chapters || {}; e.chapters[book.id] = c; }
+        await saveEntry(e);
+      }
+      close(); await load(); toast(`${list.length} memories are in dear; ${name}`); go('#/book/' + book.id);
+    };
+  });
+}
+function chapterForDate(date, by) {
+  const m = +date.slice(5, 7) - 1;
+  if (by === 'month') return MONTHS[m];
+  if (by === 'season') return SEASONS.find(s => s[1].includes(m))[0];
+  return null;
+}
+function yearChapters(list, by) {
+  if (by === 'none') return [];
+  const have = new Set(list.map(e => chapterForDate(e.date, by)));
+  return (by === 'month' ? MONTHS : SEASONS.map(s => s[0])).filter(c => have.has(c));
+}
+
+// ---------- ideas, worked out from your own memories ----------
+const CHAPTER_PROMPTS = [
+  [/child|born|baby|little/i, ['The day you were born', 'Your first word', 'What you were like at three']],
+  [/school|learn/i, ['Your first day at school', 'A teacher who mattered', 'Something you made at school']],
+  [/home|house/i, ['The first night in the new house', 'The room everyone ends up in', 'What our home sounds like']],
+  [/holiday|trip|travel|summer|away/i, ['The best day of the trip', 'Something that went wrong (and was funny later)', 'What we ate']],
+  [/love|us|meet|wedding|partner/i, ['How we met', 'Our first proper date', 'A small thing you do that I love']],
+  [/root|family|grand|parent/i, ['A recipe that came down the family', 'A story Grandma always told', 'Where our family comes from']],
+  [/hope|future|wish|dream/i, ['What I hope you keep', 'A wish for your twenties', 'Something I want you to know']],
+  [/winter|christmas|december/i, ['How we spent Christmas', 'The coldest day', 'Our winter tradition']],
+  [/spring|easter/i, ['The first warm day', 'What grew in the garden', 'An Easter memory']],
+  [/autumn|october|halloween/i, ['Our Halloween costumes', 'A walk in the leaves', 'Back to school']],
+];
+function chapterIdeasFor(book) {
+  const have = new Set(book ? book.chapters || [] : []);
+  const out = [];
+  const person = book && book.personId ? personById(book.personId) : null;
+  if (person) out.push('Before you were born', 'Your first year', 'Things you used to say', 'What you love right now', 'What I hope for you');
+  else if (book && /^\d{4}$/.test(book.name)) out.push('Firsts this year', 'Best days', 'Hard days', 'What I want to remember');
+  else out.push('How it started', 'Firsts', 'Ordinary days', 'Big days', 'Funny moments', 'What I want you to know');
+  // People who come up a lot in this book's memories could have a chapter of their own.
+  if (book) {
+    const L = bookLayout(book), cnt = {};
+    for (const e of L.all) for (const pid of e.peopleIds || []) cnt[pid] = (cnt[pid] || 0) + 1;
+    Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).forEach(([pid]) => { const p = personById(pid); if (p && (!person || p.id !== person.id)) out.push(`With ${p.name}`); });
+  }
+  return [...new Set(out)].filter(n => !have.has(n));
+}
+// Things to write next for one book: empty chapters get a starter question, chapters with few memories a nudge.
+function writeIdeasFor(book) {
+  const L = bookLayout(book), out = [];
+  for (const c of L.chapters) {
+    if (c.entries.length > 2) continue;
+    const hit = CHAPTER_PROMPTS.find(([re]) => re.test(c.name));
+    const q = hit ? hit[1][c.entries.length % hit[1].length] : (c.entries.length ? `One more memory for “${c.name}”` : `Start “${c.name}” with one small moment`);
+    out.push({ chapter: c.name, q, empty: !c.entries.length, personId: c.personId });
+  }
+  if (!L.chapters.length && L.all.length >= 6) out.push({ split: true, q: `${L.all.length} memories and no chapters yet. Split them by year or by month?` });
+  if (L.rest.length && L.chapters.length) out.push({ rest: true, q: `${L.rest.length} memor${L.rest.length === 1 ? 'y isn’t' : 'ies aren’t'} in a chapter yet.` });
+  return out.slice(0, 5);
+}
+// Ideas for new books on the Books screen.
+function newBookIdeas() {
+  const out = [], names = new Set(S.books.map(b => b.name));
+  for (const [y, n] of entryYears().slice(0, 3)) if (n >= 3 && !names.has(y)) out.push({ k: 'year', y, t: `${y} in one book`, s: `${n} memories, a chapter for each month` });
+  const cnt = {};
+  for (const e of S.entries) for (const pid of e.peopleIds || []) cnt[pid] = (cnt[pid] || 0) + 1;
+  for (const [pid, n] of Object.entries(cnt).sort((a, b) => b[1] - a[1])) {
+    const p = personById(pid); if (!p || S.books.some(b => b.personId === pid) || n < 3) continue;
+    out.push({ k: 'person', pid, t: `A book about ${p.name}`, s: `${n} memories already mention ${p.name}` }); if (out.length >= 4) break;
+  }
+  const firsts = S.entries.filter(e => /\bfirst\b/i.test(`${e.title} ${e.body}`));
+  if (firsts.length >= 2 && !names.has('firsts')) out.push({ k: 'firsts', t: 'A book of firsts', s: `${firsts.length} memories talk about a first` });
+  const photos = S.entries.filter(e => e._photo);
+  if (photos.length >= 6 && !names.has('in pictures')) out.push({ k: 'photos', t: 'In pictures', s: `${photos.length} memories with photos` });
+  return out.slice(0, 4);
+}
+function bookIdeasCard(book) {
+  const w = writeIdeasFor(book), c = chapterIdeasFor(book).slice(0, 4);
+  if (!w.length && !c.length) return '';
+  return `<details class="bideas"${book.chapters && book.chapters.length ? '' : ' open'}><summary><span class="serif">Ideas for this book</span><span class="small muted">From your own memories. Worked out on this phone.</span></summary>
+    ${w.map((x, i) => `<button class="bidea" data-wi="${i}"><span>${esc(x.q)}</span><span class="small muted">${x.chapter ? `Chapter: ${esc(x.chapter)} · Write` : x.split ? 'Make chapters' : 'Show them'}</span></button>`).join('')}
+    ${c.length ? `<p class="small muted" style="margin:10px 0 6px">Chapters you could add</p><div class="chips">${c.map(n => `<button class="chip" data-ci="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>` : ''}
+  </details>`;
+}
+function bindBookIdeasCard(root, book) {
+  const box = root.querySelector('.bideas'); if (!box) return;
+  const w = writeIdeasFor(book);
+  box.onclick = async (e) => {
+    const wi = e.target.closest('[data-wi]');
+    if (wi) {
+      const x = w[+wi.dataset.wi];
+      if (x.split) return splitBookSheet(book);
+      if (x.rest) { const t = document.getElementById('ch-rest'); t && t.scrollIntoView({ behavior: 'smooth' }); return; }
+      return go(`#/write/new?book=${book.id}&chapter=${encodeURIComponent(x.chapter)}&prompt=${encodeURIComponent(x.q)}${x.personId ? '&person=' + x.personId : ''}`);
+    }
+    const ci = e.target.closest('[data-ci]');
+    if (ci) { await addChapter(book, ci.dataset.ci); await load(); toast(`Chapter “${ci.dataset.ci}” added`); route(); }
+  };
+}
+// A book without chapters: put its memories into chapters by year or by month.
+function splitBookSheet(book) {
+  sheet(`<h2>${H('Make chapters')}</h2><p class="muted small">Memories that already have a chapter stay where they are.</p>
+    <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:10px"><button class="btn ghost" data-by="year">A chapter for each year</button><button class="btn ghost" data-by="month">A chapter for each month</button><button class="btn ghost" data-by="season">A chapter for each season</button></div>
+    <button class="link" data-x style="margin-top:10px">Cancel</button>`, (el, close) => {
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelectorAll('[data-by]').forEach(b => b.onclick = async () => {
+      const by = b.dataset.by, L = bookLayout(book);
+      const ch = (e) => by === 'year' ? e.date.slice(0, 4) : by === 'month' ? `${MONTHS[+e.date.slice(5, 7) - 1]} ${e.date.slice(0, 4)}` : `${chapterForDate(e.date, 'season')} ${e.date.slice(0, 4)}`;
+      for (const e of L.rest) { const c = ch(e); if (!(book.chapters || []).includes(c)) { book.chapters = book.chapters || []; book.chapters.push(c); } e.chapters = e.chapters || {}; e.chapters[book.id] = c; await saveEntry(e); }
+      await DB.put('books', book); close(); await load(); toast('Chapters made. Arrange them any way you like.'); route();
+    });
+  });
+}
+function bindNewBookIdeas(root) {
+  const box = root.querySelector('#nbideas'); if (!box) return;
+  const list = newBookIdeas();
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-nb]'); if (!b) return;
+    const x = list[+b.dataset.nb];
+    if (x.k === 'year') return yearBookSheet(x.y);
+    if (x.k === 'person') { const p = personById(x.pid); const book = await addBook(p.name, { personId: p.id }); await addToBook(S.entries.filter(en => (en.peopleIds || []).includes(p.id)).map(en => en.id), book); await load(); toast(`dear; ${p.name} is ready`); return go('#/book/' + book.id); }
+    const pick = x.k === 'firsts' ? S.entries.filter(en => /\bfirst\b/i.test(`${en.title} ${en.body}`)) : S.entries.filter(en => en._photo);
+    const book = await addBook(x.k === 'firsts' ? 'firsts' : 'in pictures');
+    await addToBook(pick.map(en => en.id), book); await load(); toast(`${pick.length} memories are in dear; ${book.name}`); go('#/book/' + book.id);
+  };
+}
+function newBookIdeasHtml() {
+  const list = newBookIdeas(); if (!list.length) return '';
+  return `<p class="lbl">Ideas from your memories</p><p class="small muted" style="margin:-4px 0 8px">Worked out on this phone from what you’ve written. Nothing is sent anywhere.</p>
+    <div class="ideas" id="nbideas">${list.map((x, i) => `<button class="idea" data-nb="${i}"><span class="serif">${esc(x.t)}</span><span>${esc(x.s)}</span></button>`).join('')}</div>`;
+}
+
+// ---------- preview: the book page by page, before printing ----------
+async function renderPreview(id) {
+  const b = bookById(id); if (!b) return go('#/books');
+  const L = bookLayout(b), list = L.all;
+  const pages = [];
+  pages.push(`<div class="pv-cover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:40px;line-height:1.1">${esc(b.name)}</div><p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `<br>${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p></div>`);
+  const shown = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) }));
+  if (shown.length) pages.push(`<h2 class="pv-h">Contents</h2>${shown.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}`);
+  const entryPage = async (e) => {
+    const imgs = [];
+    for (const m of (await DB.mediaFor(e.id)).filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
+    return `<p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${imgs.length ? `<div class="pv-imgs">${imgs.slice(0, 2).join('')}</div>` : ''}<div class="pv-body">${esc(e.body)}</div>${imgs.length > 2 ? `<p class="small muted">+ ${imgs.length - 2} more photo${imgs.length === 3 ? '' : 's'}</p>` : ''}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
+  };
+  for (const c of shown) {
+    pages.push(`<div class="pv-chap"><span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
+    for (const e of c.entries) pages.push(await entryPage(e));
+  }
+  if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
+  for (const e of L.rest) pages.push(await entryPage(e));
+  pages.push(`<div class="pv-cover"><p class="serif" style="font-size:26px">P.S. I love you.</p></div>`);
+  let i = 0;
+  $app.innerHTML = `<main class="screen full pvw">
+    ${header('', { back: 'Book' })}
+    <p class="serif" style="font-size:24px;margin:6px 0 2px">Preview</p>
+    <p class="small muted" style="margin:0 0 10px">Swipe or use the arrows to turn the pages. This is how your book will print.</p>
+    <div class="pv-stage"><div class="pv-page" id="pvp"></div></div>
+    <div class="row pv-nav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><span class="small muted" id="pvn" style="flex:1;text-align:center"></span><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div>
+    <div class="chips" style="justify-content:center;margin:8px 0"><button class="chip" data-go="#/book/${b.id}">Change what’s in it</button><button class="chip" id="pvarr">Arrange chapters</button></div>
+    <button class="btn block" data-go="#/print/${b.id}">Looks good. Save as PDF</button>
+    <p class="small muted" style="text-align:center;margin:10px 0 0">The PDF can be printed at home or by a print shop, or put into Canva if you want to design it further.</p>
+  </main>`;
+  const page = $app.querySelector('#pvp');
+  const show = () => { page.innerHTML = pages[i]; page.scrollTop = 0; $app.querySelector('#pvn').textContent = `Page ${i + 1} of ${pages.length}`; $app.querySelector('#pvprev').disabled = !i; $app.querySelector('#pvnext').disabled = i === pages.length - 1; };
+  const turn = (d) => { const n = Math.max(0, Math.min(pages.length - 1, i + d)); if (n !== i) { i = n; show(); } };
+  $app.querySelector('#pvprev').onclick = () => turn(-1); $app.querySelector('#pvnext').onclick = () => turn(1);
+  $app.querySelector('#pvarr').onclick = () => chaptersSheet(b);
+  let sx = null;
+  page.addEventListener('pointerdown', (e) => { sx = e.clientX; });
+  page.addEventListener('pointerup', (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); });
+  show();
+}
