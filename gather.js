@@ -222,3 +222,64 @@ function bindBookIdeas(root) {
     if (k === 'child') bookSheet(null, 'A child’s book');
   });
 }
+
+// Roman numerals for chapter numbers, like a printed book's contents page.
+function roman(n) {
+  const t = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let s = ''; for (const [v, r] of t) while (n >= v) { s += r; n -= v; } return s;
+}
+
+// The contents page: every chapter numbered I, II, III…, with how many memories each holds.
+function contentsHtml(L) {
+  if (!L.chapters.length) return '';
+  return `<div class="contents"><p class="lbl" style="margin:0 0 6px">Contents</p>
+    ${L.chapters.map((c, i) => `<a class="crow" href="#ch-${i}" data-jump="${i}"><span class="cnum">${roman(i + 1)}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></a>`).join('')}
+    ${L.rest.length ? `<a class="crow" href="#ch-rest" data-jump="rest"><span class="cnum"></span><span class="cname muted">Not in a chapter yet</span><span class="cdots"></span><span class="ccount">${L.rest.length}</span></a>` : ''}</div>`;
+}
+
+// Move, rename, add or remove chapters. Memories follow their chapter when it's renamed.
+function chaptersSheet(book) {
+  let rows = (book.chapters || []).map(name => ({ name, orig: name }));
+  sheet(`<h2>${H('Arrange chapters')}</h2>
+    <p class="muted small" style="margin:4px 0 10px">Use the arrows to move a chapter. Tap a name to change it. “+ Add here” puts a new chapter in that spot.</p>
+    <div id="chl"></div>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`,
+  (el, close) => {
+    const list = el.querySelector('#chl');
+    const read = () => list.querySelectorAll('[data-name]').forEach(i => { rows[+i.dataset.name].name = i.value; });
+    const draw = (focus) => {
+      list.innerHTML = rows.map((r, i) => `<button class="addhere" data-ins="${i}">+ Add here</button>
+        <div class="chedit"><span class="cnum">${roman(i + 1)}</span><input data-name="${i}" value="${esc(r.name)}" aria-label="Chapter ${roman(i + 1)} name" placeholder="Chapter name">
+        <button class="iconbtn" data-up="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button class="iconbtn" data-down="${i}" aria-label="Move down" ${i < rows.length - 1 ? '' : 'disabled'}>↓</button><button class="iconbtn" data-rm="${i}" aria-label="Remove chapter">×</button></div>`).join('') + `<button class="addhere" data-ins="${rows.length}">+ Add ${rows.length ? 'at the end' : 'a chapter'}</button>`;
+      if (focus !== undefined) { const f = list.querySelector(`[data-name="${focus}"]`); f && f.focus(); }
+    };
+    list.onclick = (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      read();
+      if (t.dataset.ins !== undefined) { const i = +t.dataset.ins; rows.splice(i, 0, { name: '', orig: null }); return draw(i); }
+      if (t.dataset.up !== undefined) { const i = +t.dataset.up; [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; return draw(); }
+      if (t.dataset.down !== undefined) { const i = +t.dataset.down; [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; return draw(); }
+      if (t.dataset.rm !== undefined) { rows.splice(+t.dataset.rm, 1); return draw(); }
+    };
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('[data-ok]').onclick = async () => {
+      read();
+      const seen = new Set();
+      const keep = rows.map(r => ({ ...r, name: r.name.trim() })).filter(r => r.name && !seen.has(r.name) && seen.add(r.name));
+      const renamed = new Map(keep.filter(r => r.orig && r.orig !== r.name).map(r => [r.orig, r.name]));
+      const removed = new Set((book.chapters || []).filter(c => !keep.some(r => r.orig === c)));
+      // Memories move with a renamed chapter; a removed chapter's memories stay in the book, just without a chapter.
+      for (const e of S.entries) {
+        const c = (e.chapters || {})[book.id]; if (!c) continue;
+        if (renamed.has(c)) { e.chapters[book.id] = renamed.get(c); await saveEntry(e); }
+        else if (removed.has(c)) { delete e.chapters[book.id]; await saveEntry(e); }
+      }
+      const links = {};
+      for (const r of keep) if (r.orig && book.chapterLinks && book.chapterLinks[r.orig]) links[r.name] = book.chapterLinks[r.orig];
+      book.chapters = keep.map(r => r.name); book.chapterLinks = links;
+      await DB.put('books', book);
+      close(); await load(); toast('Chapters saved'); route();
+    };
+    draw();
+  });
+}

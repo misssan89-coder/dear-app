@@ -244,3 +244,21 @@ body:has(.actionbar) .toast{bottom:calc(var(--safe-bottom) + 140px)}
 .lrow .entry{padding-right:48px}
 .lhide{position:absolute;top:6px;right:6px;width:40px;height:40px;border-radius:20px;border:0;background:none;color:var(--hint);font-size:20px;line-height:1}
 .lhide:active{background:var(--note)}
+/* contents page and arranging chapters */
+.contents{background:var(--white);border:1px solid var(--linen);border-radius:16px;padding:14px 16px;margin-top:16px}
+.crow{display:flex;align-items:baseline;gap:10px;min-height:40px;padding:6px 0;color:inherit;text-decoration:none;margin:0}
+.crow+.crow{border-top:1px solid var(--note)}
+.cnum{font-family:'Instrument Serif',Georgia,serif;font-size:17px;min-width:42px;flex:none;color:var(--muted)}
+.cname{font-size:15px;flex:none;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cdots{flex:1;border-bottom:1px dotted var(--stone);transform:translateY(-4px);min-width:12px}
+.ccount{font-size:13px;color:var(--muted);flex:none}
+.chap{scroll-margin-top:16px}
+.chedit{display:flex;align-items:center;gap:2px;background:var(--white);border:1px solid var(--linen);border-radius:14px;padding:4px 4px 4px 12px}
+.chedit input{flex:1;min-width:0;border:0;background:none;min-height:44px;font-size:16px;outline:0}
+.chedit .iconbtn{min-width:40px;font-size:18px}
+.chedit .iconbtn:disabled{opacity:.25}
+.addhere{display:block;width:100%;border:0;background:none;color:var(--hint);font-size:12px;min-height:30px;text-align:center}
+.addhere:last-child{min-height:44px;font-size:14px;color:var(--ink);border:1px dashed var(--stone);border-radius:14px;margin-top:6px}
+.ptoc{page-break-after:always;padding:20px 0}
+.ptoc h2{font-weight:300;margin-bottom:14px}
+.pnum{font-family:'Instrument Serif',Georgia,serif;font-style:italic;display:block;font-size:18px;color:var(--muted)}

@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.1';
+const VERSION = '0.4.2';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -768,9 +768,10 @@ async function renderPrint(id) {
     return `<article class="pentry"><p class="pdate">${fmtLong(e.date)}</p>${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
   };
   let html = '';
-  for (const ch of L.chapters) {
-    if (!ch.entries.length) continue;
-    html += `<h2 class="pchap">${esc(ch.name)}</h2>`;
+  const shownCh = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) })); // empty chapters are left out of the printed book
+  if (shownCh.length) html += `<section class="ptoc"><h2>Contents</h2>${shownCh.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}</section>`;
+  for (const ch of shownCh) {
+    html += `<h2 class="pchap"><span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`;
     for (const e of ch.entries) html += await article(e);
   }
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
@@ -1016,17 +1017,18 @@ function renderBook(id) {
     L.chapters.forEach((ch, i) => {
       const lp = ch.personId ? personById(ch.personId) : null;
       const add = lp ? `#/write/new?person=${lp.id}&book=${b.id}&chapter=${encodeURIComponent(ch.name)}` : `#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch.name)}`;
-      body += `<div class="chap"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${i + 1}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
+      body += `<div class="chap" id="ch-${i}"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${roman(i + 1)}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
         ${ch.entries.map(card).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
     });
-    if (L.rest.length) body += `<h3 style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(card).join('')}`;
+    if (L.rest.length) body += `<h3 id="ch-rest" style="margin:24px 0 8px">Not in a chapter yet</h3><p class="small muted" style="margin:-4px 0 8px">Open one and choose its chapter under “Keep it in”.</p>${L.rest.map(card).join('')}`;
   } else body = list.map(card).join('');
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/print/${b.id}">Save as PDF</button></div>
-    <div class="chips"><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    <div class="chips"><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : '<button class="chip" id="arr">+ Chapters</button>'}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    ${contentsHtml(L)}
     ${list.length || L.chapters.length ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
@@ -1034,6 +1036,9 @@ function renderBook(id) {
   $app.querySelector('#addm').onclick = () => memoriesPickerSheet(b);
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
+  $app.querySelector('#arr').onclick = () => chaptersSheet(b);
+  const ct = $app.querySelector('.contents');
+  ct && (ct.onclick = (e) => { const a = e.target.closest('[data-jump]'); if (!a) return; e.preventDefault(); const t = document.getElementById('ch-' + a.dataset.jump); t && t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 }
 
 // ---------- people ----------
