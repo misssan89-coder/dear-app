@@ -118,7 +118,8 @@ async function privateWriter(id) {
 }
 
 function changePrivatePassword(vault) {
-  sheet(`<h2>${H('Change the password')}</h2>
+  sheet(`<h2>${H('Change the Private password')}</h2>
+    <label class="field"><span>Current password</span><input type="password" id="n0" autocomplete="current-password"></label>
     <label class="field"><span>New password</span><input type="password" id="n1" autocomplete="new-password"></label>
     <label class="field"><span>Type it again</span><input type="password" id="n2" autocomplete="new-password"></label>
     <p class="small muted">Every private entry is locked again with the new password. Write it down somewhere safe.</p>
@@ -126,15 +127,20 @@ function changePrivatePassword(vault) {
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const a = el.querySelector('#n1').value, b = el.querySelector('#n2').value;
+      // The current password must open the vault first, so nobody holding an unlocked phone can change it.
+      let oldKey;
+      try { oldKey = await pvKey(el.querySelector('#n0').value, unb64(vault.salt)); const c = await pvOpen(oldKey, vault.check); if (c.ok !== 'dear;') throw 0; }
+      catch (_) { return toast('The current password isn’t right.'); }
       if (a.length < 6) return toast('Use at least 6 characters.');
       if (a !== b) return toast('The two passwords don’t match.');
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const key = await pvKey(a, salt);
       const out = []; // open everything first, so a wrong step changes nothing
-      for (const r of await pvAll()) out.push({ ...r, ...(await pvSeal(key, await pvOpen(PV.key, r))) });
+      for (const r of await pvAll()) out.push({ ...r, ...(await pvSeal(key, await pvOpen(oldKey, r))) });
       for (const r of out) await DB.put('entries', r);
       await DB.setMeta('privateVault', { v: 1, salt: b64(salt), iter: PV_ITER, check: await pvSeal(key, { ok: 'dear;' }) });
-      PV.key = key; close(); toast('Password changed'); renderPrivate();
+      close(); toast('Private password changed');
+      if (location.hash.startsWith('#/private')) { PV.key = key; pvTouch(); renderPrivate(); } else pvLock();
     };
   });
 }

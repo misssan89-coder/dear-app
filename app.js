@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.16';
+const VERSION = '0.4.17';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -1575,6 +1575,7 @@ async function importDayOne(file) {
 }
 
 async function renderSettings() {
+  S.hasVault = !!(await DB.getMeta('privateVault', null));
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
   const media = await DB.all('media');
@@ -1604,6 +1605,11 @@ async function renderSettings() {
       <label class="list-row"><span>Children features<br><span class="small muted">Kids mode, sealed letters and handover</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
     </div>
+    <p class="lbl">Passwords</p>
+    <div class="card">
+      <button class="list-row" id="pvpw" style="width:100%;border:0;background:none;text-align:left"><span>${S.hasVault ? 'Change the Private password' : 'Set up a Private password'}<br><span class="small muted">${S.hasVault ? 'For Journal → 🔒 Private. You need the current password.' : 'Journal → 🔒 Private opens only with a password you choose.'}</span></span><span>→</span></button>
+    </div>
+    <p class="small muted" style="margin:6px 0 0">If you forget the Private password, those entries can’t be opened by anyone, dear; included. Keep it somewhere safe.</p>
     <p class="lbl">Nudges</p>
     <div class="card">
       <label class="list-row"><span>Gentle nudges to reflect<br><span class="small muted">On Home: birthdays and anniversaries coming up, Christmas and summer, and a quiet prompt if you haven’t written for a few days. They only show inside the app.</span></span><input type="checkbox" id="nudgeOn" ${S.nudgesOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
@@ -1626,6 +1632,7 @@ async function renderSettings() {
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
+  q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
   q('#nudgeOn').onchange = async (e) => { S.nudgesOn = e.target.checked; await DB.setMeta('nudgesOn', S.nudgesOn); toast(S.nudgesOn ? 'Nudges on' : 'Nudges off'); };
   q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
   q('#dayone').onclick = () => q('#dofile').click();
