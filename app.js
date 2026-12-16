@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.19';
+const VERSION = '0.4.20';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -1017,7 +1017,7 @@ async function renderPrint(id) {
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
   for (const e of L.rest) html += await article(e);
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
-    <div class="printbook"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
+    <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
   $app.querySelector('#pr').onclick = () => window.print();
 }
 
@@ -1284,11 +1284,12 @@ function renderBook(id) {
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
+    <p class="lbl" style="margin:12px 0 4px">Headings</p>${headChips(b)}
     <p class="lbl" style="margin:12px 0 4px">Dates on the pages</p>${datesChips(b)}
     ${contentsHtml(L)}
     ${bookIdeasCard(b)}
     ${list.length ? '<p class="small muted" style="margin:14px 0 0">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</p>' : ''}
-    ${list.length || L.chapters.length ? body : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
+    ${list.length || L.chapters.length ? `<div class="${bookFontClass(b)}">${body}</div>` : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
   </main>${tabs('books')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => bookSheet(b);
@@ -1296,6 +1297,7 @@ function renderBook(id) {
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
   const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
+  bindHeadChips(b, () => renderBook(id));
   bindDatesChips(b, () => renderBook(id));
   $app.querySelector('#addch').onclick = () => newChapterSheet(b);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));

@@ -228,6 +228,13 @@ function pageDate(b, e) {
   if (m === 'datetime' && e.createdAt) s += ' · ' + new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return `<p class="pdate">${s}</p>`;
 }
+const HEAD_OPTS = [['classic', 'Classic'], ['times', 'Times'], ['dear', 'dear; italic']];
+const bookFontClass = (b) => `bookfont hf-${b.headFont || 'classic'}`;
+const headChips = (b) => `<div class="chips" id="bhead" role="group" aria-label="Heading style">${HEAD_OPTS.map(([k, t]) => `<button class="chip" data-hf="${k}" aria-pressed="${(b.headFont || 'classic') === k}" style="${k === 'classic' ? "font-family:'EB Garamond',serif;font-size:17px" : k === 'times' ? 'font-family:Tinos,serif;font-size:16px' : "font-family:'Instrument Serif',serif;font-style:italic;font-size:17px"}">${t}</button>`).join('')}</div>`;
+function bindHeadChips(b, after) {
+  const box = $app.querySelector('#bhead'); if (!box) return;
+  box.onclick = async (ev) => { const c = ev.target.closest('[data-hf]'); if (!c) return; b.headFont = c.dataset.hf; await DB.put('books', b); after(); };
+}
 const DATE_OPTS = [['none', 'No dates'], ['date', 'Date'], ['datetime', 'Date and time']];
 const datesChips = (b) => `<div class="chips" id="bdates" role="group" aria-label="Dates on the pages">${DATE_OPTS.map(([k, t]) => `<button class="chip" data-dt="${k}" aria-pressed="${bookDates(b) === k}">${t}</button>`).join('')}</div>`;
 function bindDatesChips(b, after) {
@@ -260,8 +267,9 @@ async function renderPreview(id) {
     ${header('', { back: 'Book' })}
     <p class="serif" style="font-size:24px;margin:6px 0 2px">Preview</p>
     <p class="small muted" style="margin:0 0 10px">Swipe or use the arrows to turn the pages. This is how your book will print.</p>
-    <div class="pv-stage"><div class="pv-page" id="pvp"></div></div>
+    <div class="pv-stage"><div class="pv-page ${bookFontClass(b)}" id="pvp"></div></div>
     <div class="row pv-nav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><span class="small muted" id="pvn" style="flex:1;text-align:center"></span><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div>
+    <p class="lbl" style="text-align:center;margin:10px 0 4px">Headings</p><div style="display:flex;justify-content:center">${headChips(b)}</div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Dates on the pages</p><div style="display:flex;justify-content:center">${datesChips(b)}</div>
     <div class="chips" style="justify-content:center;margin:8px 0"><button class="chip" data-go="#/book/${b.id}">Change what’s in it</button><button class="chip" id="pvarr">Arrange chapters</button></div>
     <button class="btn block" data-go="#/print/${b.id}">Looks good. Save as PDF</button>
@@ -272,6 +280,7 @@ async function renderPreview(id) {
   const turn = (d) => { const n = Math.max(0, Math.min(pages.length - 1, i + d)); if (n !== i) { i = n; show(); } };
   $app.querySelector('#pvprev').onclick = () => turn(-1); $app.querySelector('#pvnext').onclick = () => turn(1);
   $app.querySelector('#pvarr').onclick = () => chaptersSheet(b);
+  bindHeadChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   bindDatesChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   let sx = null;
   page.addEventListener('pointerdown', (e) => { sx = e.clientX; });

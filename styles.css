@@ -1,6 +1,9 @@
 @font-face{font-family:Inter;src:url(fonts/Inter-Light.woff2) format('woff2');font-weight:300;font-display:swap}
 @font-face{font-family:Inter;src:url(fonts/Inter-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:Inter;src:url(fonts/Inter-Medium.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'EB Garamond';src:url(fonts/EBGaramond-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'EB Garamond';src:url(fonts/EBGaramond-Italic.woff2) format('woff2');font-style:italic;font-weight:400;font-display:swap}
+@font-face{font-family:Tinos;src:url(fonts/Tinos-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
 @font-face{font-family:'Instrument Serif';src:url(fonts/InstrumentSerif-Italic.ttf) format('truetype');font-style:italic;font-weight:400;font-display:swap}
 
 :root{
@@ -356,3 +359,11 @@ body[data-kids] .screen.full{padding-bottom:96px}
 .homehi .beaver{flex:none;width:76px;height:auto;margin:0}
 .kidhi .beaver{flex:none;width:52px;height:auto;margin:0}
 .bookshi .beaver{flex:none;width:60px;height:auto;margin:0}
+
+/* Book headings: a classic book face (EB Garamond), a Times-style face (Tinos), or the dear; italic. Chosen per book. */
+.bookfont{--bh:'EB Garamond',Garamond,Georgia,serif;--bhs:normal}
+.bookfont.hf-times{--bh:Tinos,'Times New Roman',Times,serif}
+.bookfont.hf-dear{--bh:'Instrument Serif',serif;--bhs:italic}
+.bookfont h2,.bookfont h3,.bookfont .serif,.bookfont .pchap,.bookfont .cname,.bookfont .cnum,.bookfont .chap h3,.bookfont #ch-rest{font-family:var(--bh);font-style:var(--bhs);font-weight:400}
+.bookfont:not(.hf-dear) h3{font-size:22px;letter-spacing:.005em}
+.bookfont:not(.hf-dear) .pchap{font-size:28px}
