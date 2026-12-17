@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.27';
+const VERSION = '0.4.28';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1116,6 +1116,7 @@ async function renderWriter(arg) {
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
+      ${S.teen ? '<button type="button" id="doodlebtn">✏︎ Doodle</button>' : ''}
     </div>
     <div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}</div></div>
     <div id="chaps"></div>
@@ -1162,6 +1163,11 @@ async function renderWriter(arg) {
     ev.target.value = ''; drawMedia(); markSaved();
   };
   q('#recbtn').onclick = () => toggleRecording();
+  q('#doodlebtn') && (q('#doodlebtn').onclick = () => openDoodle(async (blob) => {
+    if (!writer) return;
+    const m = { id: uid(), entryId: e.id, kind: 'photo', blob, mime: 'image/jpeg', name: 'Doodle', createdAt: new Date().toISOString() };
+    writer.media.push(m); await ensureSaved(); await DB.put('media', m); drawMedia(); markSaved(); toast('Doodle added');
+  }));
   q('#del') && (q('#del').onclick = async () => {
     if (await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. This can’t be undone.', 'Delete', true)) {
       await deleteEntry(e.id); writer = null; await load(); toast('Memory deleted'); go('#/home');
