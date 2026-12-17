@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.33';
+const VERSION = '0.4.34';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -334,7 +334,7 @@ function renderWelcome(step) {
       <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only (iPhone or Android), not online. Use Settings → Export everything now and then to keep a copy.</div>
     </div>
     <button class="btn block" id="next" style="margin-top:24px">Continue</button>
-    <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup</button><input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
+    <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup or a file someone sent me</button><input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
   </main>`;
   $app.querySelector('#hasbk').onclick = () => $app.querySelector('#wbk').click();
   $app.querySelector('#wbk').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await restoreFrom(f); };
@@ -1152,7 +1152,8 @@ async function renderWriter(arg) {
     <div class="section"><p class="lbl" style="margin-top:8px" id="moodq">${e.date === today() ? 'How did today feel?' : 'How did that day feel?'}</p>
       <div class="mood" role="group" aria-labelledby="moodq">${MOODS.map(m => `<button data-m="${m}" aria-pressed="${e.mood === m}">${m}</button>`).join('')}</div>
       <p class="small muted" style="margin:6px 0 0">Optional. Only you can see it, and it stays out of books.</p></div>
-    ${isNew ? '' : '<div style="margin-top:36px"><button class="btn danger block" id="del">Delete this memory</button></div>'}
+    <div style="margin-top:28px"><button class="btn ghost block" id="sendm">Send this memory</button></div>
+    ${isNew ? '' : '<div style="margin-top:12px"><button class="btn danger block" id="del">Delete this memory</button></div>'}
   </main></div>`;
   const q = (s) => $app.querySelector(s);
   const changed = () => { writer.dirty = true; q('#saved').textContent = ''; clearTimeout(writer.timer); writer.timer = setTimeout(flush, 700); };
@@ -1182,7 +1183,7 @@ async function renderWriter(arg) {
     for (const ln of lines) { cur.push(ln); if (ln.trim()) { if (gi < gaps.length && count === gaps[gi]) { parts.push(cur.join('\n')); cur = []; gi++; } count++; } }
     parts.push(cur.join('\n'));
     const fig = (m) => `<figure class="inph" data-ph="${m.id}"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Remove photo">×</button><button class="mv" data-place="${m.id}" aria-label="Move photo">↕</button></figure>`;
-    flow.innerHTML = top.map(fig).join('') + parts.map((t, i) => `<textarea class="body-in" rows="1" data-seg="${i}" placeholder="${i === 0 ? 'Begin writing…' : ''}" aria-label="Your memory">${esc(t)}</textarea>${i < gaps.length ? at.get(gaps[i]).map(fig).join('') : ''}`).join('') + bottom.map(fig).join('');
+    flow.innerHTML = top.map(fig).join('') + parts.map((t, i) => `<textarea class="body-in" rows="1" data-seg="${i}" placeholder="${i === 0 ? 'Begin writing… or tap 🎙 on your keyboard to speak' : ''}" aria-label="Your memory">${esc(t)}</textarea>${i < gaps.length ? at.get(gaps[i]).map(fig).join('') : ''}`).join('') + bottom.map(fig).join('');
     const ts = segs(); ts.forEach((t, i) => growSeg(t, i === ts.length - 1));
     for (const img of flow.querySelectorAll('img[data-media]')) { const m = writer.media.find(x => x.id === img.dataset.media); if (m) img.src = await mediaUrl(m); }
   };
@@ -1235,6 +1236,7 @@ async function renderWriter(arg) {
     ev.target.value = ''; await saveEntry(e); drawMedia(); markSaved();
   };
   q('#recbtn').onclick = () => toggleRecording();
+  q('#sendm').onclick = async () => { if (!(e.body || '').trim() && !e.title && !writer.media.length) { toast('Write something first'); return; } await ensureSaved(); await saveEntry(e); sendMemory(e); };
   q('#pagebtn') && (q('#pagebtn').onclick = async () => { await ensureSaved(); openScrapbook(e, async (page, blob) => {
     if (!writer) return;
     if (page.renderId) { await DB.del('media', page.renderId); if (urls.has(page.renderId)) { URL.revokeObjectURL(urls.get(page.renderId)); urls.delete(page.renderId); } }
@@ -1419,7 +1421,7 @@ function renderBook(id) {
     L.chapters.forEach((ch, i) => {
       const lp = ch.personId ? personById(ch.personId) : null;
       const add = lp ? `#/write/new?person=${lp.id}&book=${b.id}&chapter=${encodeURIComponent(ch.name)}` : `#/write/new?book=${b.id}&chapter=${encodeURIComponent(ch.name)}`;
-      body += `<div class="chap" id="ch-${i}"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${roman(i + 1)}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
+      body += `<div class="chap" id="ch-${i}"><div class="row" style="margin:24px 0 8px;align-items:flex-start"><span style="flex:1"><span class="small muted" style="display:block">Chapter ${roman(i + 1)}</span><h3>${esc(ch.name)}</h3>${lp ? `<span class="small muted">Gathers every memory about ${esc(lp.name)}</span>` : ''}</span><button class="link small" style="flex:none;font-size:13px;margin-right:12px" data-sendch="${esc(ch.name)}">Send</button><button class="link small" style="flex:none;font-size:13px" data-go="${add}">Write</button></div>
         ${ch.entries.map(e => card(e, ch.name)).join('') || `<p class="small muted" style="margin:0">${lp ? `Nothing about ${esc(lp.name)} yet. Tick them under “Who was there” when you write.` : 'Nothing in this chapter yet.'}</p>`}</div>`;
     });
     body += `<button class="addchap" id="addch2">${icon('plus', 18)} Add a chapter</button>`;
@@ -1428,7 +1430,7 @@ function renderBook(id) {
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
-    <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
+    <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${b.sharedFrom ? ` · from ${esc(b.sharedFrom)}` : ''}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
     <p class="lbl" style="margin:12px 0 4px">Headings</p>${headChips(b)}
@@ -1448,6 +1450,7 @@ function renderBook(id) {
   bindDatesChips(b, () => renderBook(id));
   $app.querySelector('#addch').onclick = () => newChapterSheet(b);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
+  $app.querySelectorAll('[data-sendch]').forEach(x => x.onclick = () => sendChapter(b, x.dataset.sendch));
   bindBookIdeasCard($app, b);
   swipeRows($app.querySelector('main'), '[data-tsw]', async (row, back) => {
     const msg = await takeOut(b, row.dataset.tsw, row.dataset.ch || null);
@@ -1686,6 +1689,15 @@ async function restoreFrom(f) {
     // Private entries only come across if they use the same Private password as this phone (or this phone has none yet).
     const localVault = await DB.getMeta('privateVault', null), bv = (data.meta || {}).privateVault;
     if (bv && localVault && localVault.salt !== bv.salt) { data.entries = data.entries.filter(e => e.kind !== 'private'); delete data.meta.privateVault; toast('Private entries in this backup use another password, so they were left out.'); }
+    const sb = (data.books || []).find(b => b.sharedFrom);
+    if (sb) {
+      if (!(await confirmSheet(`${sb.sharedFrom} sent you “${sb.name}”`, `${data.entries.length} memor${data.entries.length === 1 ? 'y' : 'ies'}. It goes into your Books as its own book, so you can read it there.`, 'Add to my books'))) return;
+      for (const b of data.books) await DB.put('books', { ...b, order: S.books.length });
+      for (const e of data.entries) await DB.put('entries', e);
+      for (const m of data.media) { const bytes = z.get(m.file); await DB.put('media', { id: m.id, entryId: m.entryId, kind: m.kind, mime: m.mime, name: m.name, seconds: m.seconds, speakerId: null, createdAt: m.createdAt, blob: new Blob([bytes], { type: m.mime }) }); }
+      if (!S.onboarded) { await DB.setMeta('onboarded', true); }
+      await load(); toast('Added to your books'); go('#/book/' + sb.id); return;
+    }
     if (!(await confirmSheet('Restore this backup?', `It adds ${data.entries.length} memories from ${fmtShort(data.exportedAt.slice(0, 10))}. Memories already on this phone are kept; if the same memory is in both, the backup’s version is used.`, 'Restore'))) return;
     for (const b of data.books) await DB.put('books', b);
     for (const p of data.people) await DB.put('people', p);
@@ -1780,6 +1792,7 @@ async function renderSettings() {
     <p class="small muted" style="margin:6px 0 0">Choose an export file. dear; checks every memory and photo opens, without changing anything.</p>
     <input type="file" id="chkfile" accept=".zip,application/zip" class="sr">
     <button class="btn ghost block" style="margin-top:14px" id="restore">Restore from a backup</button>
+    <button class="btn ghost block" style="margin-top:10px" id="openshared">Open a file someone sent you</button>
     <input type="file" id="resfile" accept=".zip,application/zip" class="sr">
     <p class="lbl">Family</p>
     <div class="card">
@@ -1862,6 +1875,7 @@ async function renderSettings() {
     } catch (err) { toast(err.message); }
   };
   q('#restore').onclick = () => q('#resfile').click();
+  q('#openshared').onclick = () => q('#resfile').click();
   q('#resfile').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await restoreFrom(f); };
   q('#wipe').onclick = async () => {
     if (!(await confirmSheet('Delete everything?', 'Every memory, photo, voice note, book and person on this phone will be deleted. Export first if you want to keep them. This can’t be undone.', 'Delete everything', true))) return;
