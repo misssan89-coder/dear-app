@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.24';
+const VERSION = '0.4.25';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -391,6 +391,7 @@ function renderHome() {
     await load(); go('#/write/' + e.id);
   };
   bindNudges($app);
+  letterArrival();
   $app.querySelector('#qprompt').onclick = () => {
     const q = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
     go('#/write/new?prompt=' + encodeURIComponent(q));
@@ -606,6 +607,27 @@ function openLettersCard() {
 function letterTo(l) { return l.toPersonId ? (personById(l.toPersonId)?.name || l.toName || 'someone') : (l.toName || 'future me'); }
 function letterCard(l) {
   return `<button class="card" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center" data-go="#/letter/${l.id}"><span style="font-size:22px" aria-hidden="true">✉︎</span><span><span class="serif" style="font-size:19px;display:block">dear; ${esc(letterTo(l))}</span><span class="small muted">${l.sealed ? (isOpen(l) ? 'Ready to open' : 'Sealed until ' + fmtLong(l.openOn)) : 'Draft'} · written ${fmtShort(l.date)}</span></span></button>`;
+}
+// On the day a sealed letter opens, the first time dear; is opened it arrives as a surprise, full screen.
+async function letterArrival() {
+  if (document.body.dataset.kids || document.querySelector('.arrival')) return;
+  const t = today();
+  const l = S.letters.find(x => x.sealed && x.openOn && isOpen(x) && !x.readAt && x.announcedOn !== t);
+  if (!l) return;
+  l.announcedOn = t; await DB.put('entries', l);
+  const toMe = !l.toPersonId;
+  const years = Math.max(0, +t.slice(0, 4) - +l.date.slice(0, 4));
+  const el = document.createElement('div');
+  el.className = 'arrival'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+  el.innerHTML = `<div class="arrival-in">${beaver('letter', 110)}
+    <p class="small" style="opacity:.75;margin:8px 0 4px">${fmtLong(t)}</p>
+    <div class="serif" style="font-size:34px;line-height:1.15">${toMe ? 'A letter has arrived for you.' : `A letter for ${esc(letterTo(l))} has arrived.`}</div>
+    <p style="opacity:.85;margin:12px 0 26px">${toMe ? `You wrote it on ${fmtLong(l.date)}${years ? `, ${years} year${years === 1 ? '' : 's'} ago` : ''}, and sealed it until today.` : `You sealed it on ${fmtLong(l.date)} for today.`}</p>
+    <button class="envelope" id="arropen" aria-label="Open the letter"><span>✉︎</span><span class="small">Tap to open</span></button>
+    <button class="link" id="arrlater" style="color:inherit;margin-top:18px">${toMe ? 'Later' : 'Keep it for them'}</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('#arropen').onclick = () => { el.remove(); go('#/letter/' + l.id); };
+  el.querySelector('#arrlater').onclick = () => { el.remove(); toast('It’s waiting in Letters whenever you’re ready.'); };
 }
 function renderLetters() {
   $app.innerHTML = `<main class="screen">
