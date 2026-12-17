@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.21';
+const VERSION = '0.4.22';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -232,9 +232,9 @@ function entryCard(e, opts = {}) {
   const books = (e.bookIds || []).map(bookById).filter(Boolean).map(b => b.name);
   const title = e.title || (e.body || '').split('\n')[0].slice(0, 60) || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
   const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
-  return `<button class="entry" data-go="#/write/${e.id}">
+  return `<button class="entry${e.kind === 'kids' ? ' kidentry' : ''}" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
-    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ' · Kids mode' : ''}</span>`}
+    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ` · <b class="kidtag">Kids · ${esc((personById(e.author) || {}).name || 'a child')}</b>` : ''}</span>`}
     <span class="t">${e.fav ? '★ ' : ''}${esc(title)}</span>${ex ? `<span class="ex">${esc(ex)}</span>` : ''}</span></button>`;
 }
 async function hydrateThumbs(root = $app) {
