@@ -52,7 +52,7 @@ function askUnlockCode(bin) {
       el.closest('.sheet-bg').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-bg')) finish(null); });
       const tryIt = async () => {
         ok.disabled = true; ok.textContent = 'Opening…';
-        try { const blob = await unlockZipBytes(bin, inp.value); close(); finish(blob); }
+        try { const blob = await unlockZipBytes(bin, inp.value); window.lastUnlockCode = inp.value.trim().toUpperCase(); close(); finish(blob); }
         catch (_) { el.querySelector('#lkmsg').textContent = 'That code doesn’t open this file.'; ok.disabled = false; ok.textContent = 'Open'; }
       };
       ok.onclick = tryIt;

@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.35';
+const VERSION = '0.4.36';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -168,6 +168,7 @@ async function load() {
   S.people = people.sort((a, b) => a.name.localeCompare(b.name));
   S.name = await DB.getMeta('name', '');
   S.lastExport = await DB.getMeta('lastExport', null);
+  S.driveOn = await DB.getMeta('driveOn', false); S.driveLast = await DB.getMeta('driveLast', null);
   S.onboarded = await DB.getMeta('onboarded', false);
   S.goals = await DB.getMeta('goals', []);
   S.childrenOn = await DB.getMeta('childrenOn', true);
@@ -341,9 +342,10 @@ function renderWelcome(step) {
       <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only (iPhone or Android), not online. Use Settings → Export everything now and then to keep a copy.</div>
     </div>
     <button class="btn block" id="next" style="margin-top:24px">Continue</button>
-    <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup or a file someone sent me</button><input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
+    <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup or a file someone sent me</button>${Drive.ready() ? '<br><button class="link" id="hasdrive">Bring my memories back from Google Drive</button>' : ''}<input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
   </main>`;
   $app.querySelector('#hasbk').onclick = () => $app.querySelector('#wbk').click();
+  const hd = $app.querySelector('#hasdrive'); hd && (hd.onclick = () => restoreFromDrive());
   $app.querySelector('#wbk').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await restoreFrom(f); };
   $app.querySelector('#next').onclick = async () => {
     const v = $app.querySelector('#nm').value.trim();
@@ -369,6 +371,7 @@ function renderHome() {
     <h1 style="margin:2px 0 0">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1></span>${beaver(new Date().getHours() >= 19 ? 'rest' : bdays.length ? 'gift' : 'wave', 64)}</div>
     ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen</b> so your memories are kept safe. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
+    ${driveCardHtml()}
     ${nudgesHtml()}
     ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
@@ -425,6 +428,7 @@ function renderHome() {
     await load(); go('#/write/' + e.id);
   };
   const ih = $app.querySelector('#installhow'); ih && (ih.onclick = () => { $app.querySelector('#installsteps').hidden = false; ih.remove(); });
+  bindDriveCard($app);
   bindNudges($app);
   letterArrival();
   $app.querySelector('#qprompt').onclick = () => {
@@ -1323,7 +1327,7 @@ async function toggleRecording() {
   tick(); writer.recTick = setInterval(tick, 1000);
 }
 async function ensureSaved() { if (writer && !writer.saved) { await saveEntry(writer.e); writer.saved = true; } }
-function markSaved() { const s = $app.querySelector('#saved'); if (s) s.textContent = 'Saved ✓'; }
+function markSaved() { const s = $app.querySelector('#saved'); if (s) s.textContent = 'Saved ✓'; Drive.soon(); }
 async function flush() {
   if (!writer || !writer.dirty) return;
   const e = writer.e; e._mediaCount = writer.media.length;
@@ -1719,7 +1723,7 @@ async function restoreFrom(f) {
     }
     if (data.name && !S.name) await DB.setMeta('name', data.name);
     await DB.setMeta('onboarded', true);
-    await load(); toast('Backup restored'); go('#/home');
+    await load(); toast('Backup restored'); go('#/home'); return true;
   } catch (err) { toast(err.message); }
 }
 
@@ -1784,6 +1788,8 @@ async function renderSettings() {
     ${header('Settings & privacy', { back: 'Back', noGear: true })}
     <p class="lbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
+    <p class="lbl">Google Drive backup</p>
+    <div id="drivebox">${driveSettingsHtml()}</div>
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
@@ -1792,7 +1798,7 @@ async function renderSettings() {
       <div class="list-row"><span>Protected from clean-up</span><span class="muted">${persisted ? 'Yes' : (isStandalone() ? 'Asked' : 'Open from Home Screen')}</span></div>
       <div class="list-row"><span>Last exported</span><span class="muted">${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'Never'}</span></div>
     </div>
-    <div class="note" style="margin-top:10px"><b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so export a copy now and then and keep it in iCloud Drive or Google Drive.</div>
+    <div class="note" style="margin-top:10px">${S.driveOn ? '<b>Saved on this phone, with a locked copy in your Google Drive.</b> Exporting now and then still gives you a copy you can open on any computer.</div>' : `<b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so export a copy now and then and keep it in iCloud Drive or Google Drive.</div>`}
     <button class="btn block" style="margin-top:14px" id="export">Export everything</button>
     <p class="small muted" style="margin:6px 0 0">One .zip file: every memory as plain text, the original photos and recordings, and a file dear; can restore from. It opens on any computer.</p>
     <button class="btn ghost block" style="margin-top:14px" id="check">Practise a restore</button>
@@ -1870,6 +1876,8 @@ async function renderSettings() {
       });
     } catch (err) { toast('Export failed: ' + err.message); btn.disabled = false; btn.textContent = 'Export everything'; }
   };
+  const redrive = () => { q('#drivebox').innerHTML = driveSettingsHtml(); bindDriveSettings(q('#drivebox'), redrive); };
+  bindDriveSettings(q('#drivebox'), redrive);
   q('#check').onclick = () => q('#chkfile').click();
   q('#chkfile').onchange = async (ev) => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
