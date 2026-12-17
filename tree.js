@@ -2,7 +2,7 @@
 'use strict';
 
 const TREE = { W: 136, H: 60, GAP: 16, ROW: 120 };
-const GEN_OF = { Grandparents: -2, Parents: -1, Partner: 0, 'Brothers & sisters': 0, Children: 1, Grandchildren: 2 };
+const GEN_OF = { Grandparents: -2, Parents: -1, 'Parents-in-law': -1, 'Brothers & sisters-in-law': 0, 'Children-in-law': 1, Partner: 0, 'Brothers & sisters': 0, Children: 1, Grandchildren: 2 };
 const GEN_NAME = { '-3': 'Great-grandparents', '-2': 'Grandparents', '-1': 'Parents', '0': 'Your generation', '1': 'Children', '2': 'Grandchildren', '3': 'Great-grandchildren' };
 
 // Works out who sits where. Generations come from "who they are to you", or from the parents set on a person.
@@ -19,6 +19,7 @@ function treeLayout() {
   const ofGroup = (g) => [...nodes.values()].filter(n => n.group === g);
   const parentsGroup = ofGroup('Parents').map(n => n.id);
   const partners = ofGroup('Partner').map(n => n.id);
+  const inlaws = ofGroup('Parents-in-law').map(n => n.id);
   // Sensible links when none are set: your parents above you and your brothers and sisters, your children below you and your partner.
   const me = nodes.get('me');
   me.parents = parentsGroup.slice();
@@ -26,6 +27,8 @@ function treeLayout() {
     if (n.me || n.parents.length) continue;
     if (n.group === 'Brothers & sisters') n.parents = parentsGroup.slice();
     if (n.group === 'Children') n.parents = ['me', ...partners];
+    // Your partner's side: their mum and dad sit above them, and their brothers and sisters share those parents.
+    if (n.group === 'Partner' || n.group === 'Brothers & sisters-in-law') n.parents = inlaws.slice();
   }
   // A parent set by hand decides the generation (one below the parent), so a grandchild sits under the right child.
   for (let pass = 0; pass < 8; pass++) {
@@ -58,6 +61,9 @@ function treeLayout() {
         else if (it > 0) { const cs = childrenOf(n.id); if (cs.length) n.want = mean(cs.map(c => c.x)); }
         if (n.me) n.want = it ? n.want : 0;
         if (partners.includes(n.id) && it) n.want = me.x + 1;
+        // Your own brothers and sisters stand on your side, your partner's on theirs.
+        if (n.group === 'Brothers & sisters') n.want -= step * 0.6;
+        if (n.group === 'Brothers & sisters-in-law' && partners.length) n.want = nodes.get(partners[0]).x + step * 0.6;
       }
       resolve(row);
     }

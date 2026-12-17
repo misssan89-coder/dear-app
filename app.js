@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.40';
+const VERSION = '0.4.41';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1533,6 +1533,9 @@ function renderBook(id) {
 
 // ---------- people ----------
 const GROUPS = [
+  ['Parents-in-law', /(mother|father|mum|mom|dad|parent)s?[- ]?in[- ]?law/i],
+  ['Brothers & sisters-in-law', /(brother|sister|sibling)s?[- ]?in[- ]?law/i],
+  ['Children-in-law', /(son|daughter|child)s?[- ]?in[- ]?law/i],
   ['Grandparents', /grand(ma|pa|mother|father|mum|dad|parent)|nan|granny|grandad/i],
   ['Parents', /^(mum|mom|mother|dad|father|parent|step)/i],
   ['Partner', /partner|husband|wife|spouse|boyfriend|girlfriend|fianc/i],
@@ -1542,7 +1545,7 @@ const GROUPS = [
 ];
 function groupOf(p) {
   if (/grandson|granddaughter|grandchild/i.test(p.relation || '')) return 'Grandchildren';
-  if (p.isChild) return 'Children';
+  if (p.isChild && !/in[- ]?law/i.test(p.relation || '')) return 'Children';
   for (const [g, re] of GROUPS) if (re.test(p.relation || '')) return g;
   return 'Friends & others';
 }
@@ -1627,9 +1630,9 @@ function personSheet(p) {
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
     ${babyFields(p)}
     ${p ? '' : `<p class="small muted" style="margin:14px 0 4px">Their pages (optional). These stay under their name in People, and go into a book only when you add them to one.</p>`}
-    <label class="field"><span>Who they are</span><textarea id="pabout" rows="3" placeholder="What they’re like, what they do, what makes them them…">${esc(p && p.about || '')}</textarea></label>
-    <label class="field"><span>How I feel about them</span><textarea id="pfeel" rows="3" placeholder="What they mean to you…">${esc(p && p.feel || '')}</textarea></label>
-    <label class="field"><span>Their story</span><textarea id="pstory" rows="3" placeholder="Where they grew up, what they’ve lived through…">${esc(p && p.story || '')}</textarea></label>
+    <label class="field"><span id="pablab">Who they are</span><textarea id="pabout" rows="3" placeholder="What they’re like, what they do, what makes them them…">${esc(p && p.about || '')}</textarea></label>
+    <div id="pmore"><label class="field"><span>How I feel about them</span><textarea id="pfeel" rows="3" placeholder="What they mean to you…">${esc(p && p.feel || '')}</textarea></label>
+    <label class="field"><span>Their story</span><textarea id="pstory" rows="3" placeholder="Where they grew up, what they’ve lived through…">${esc(p && p.story || '')}</textarea></label></div>
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
@@ -1638,7 +1641,7 @@ function personSheet(p) {
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
-    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; };
+    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; el.querySelector('#pmore').hidden = ch.checked; el.querySelector('#pablab').textContent = ch.checked ? 'Their page' : 'Who they are'; };
     rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; showBaby(); };
     ch.onchange = showBaby; showBaby(); bindBabyFields(el);
     const parents = new Set((p && p.parentIds) || []);
@@ -1666,7 +1669,7 @@ function personSheet(p) {
   });
 }
 function passageSheet(p, key) {
-  const [, lab] = PASSAGES.find(([k]) => k === key);
+  const lab = p.isChild ? `${p.name}’s page` : PASSAGES.find(([k]) => k === key)[1];
   sheet(`<h2>${H(lab)}</h2><p class="small muted" style="margin:0 0 8px">About ${esc(p.name)}. A blank line starts a new paragraph.</p>
     <textarea id="pt" class="search" style="min-height:220px;border-radius:14px;padding:12px 14px;margin:0;font-size:17px;line-height:1.5">${esc(p[key] || '')}</textarea>
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`,
@@ -1694,7 +1697,9 @@ async function renderPerson(id) {
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
     ${birthCard(p)}
     <p class="lbl">${esc(p.name)}’s pages</p>
-    ${PASSAGES.map(([k, lab]) => (p[k] || '').trim()
+    ${p.isChild ? ((p.about || '').trim()
+      ? `<div class="card aboutcard"><p class="serif" style="font-size:19px;line-height:1.45;margin:0;white-space:pre-wrap">${esc(p.about)}</p><button class="link small" data-pass="about" style="font-size:13px;margin-top:6px">Edit</button></div>`
+      : `<button class="card passadd" data-pass="about"><span>+ Write ${esc(p.name)}’s page</span></button>`) : PASSAGES.map(([k, lab]) => (p[k] || '').trim()
       ? `<div class="card aboutcard"><div class="row"><span class="small muted" style="flex:1">${lab}</span><button class="link small" data-pass="${k}">Edit</button></div><p class="serif" style="font-size:19px;line-height:1.45;margin:4px 0 0;white-space:pre-wrap">${esc(p[k])}</p></div>`
       : `<button class="card passadd" data-pass="${k}"><span>+ ${lab}</span></button>`).join('')}
     ${voices.length ? `<p class="lbl">${esc(p.name)}’s voice</p><button class="card" id="hear" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;min-height:60px"><span class="vplay" aria-hidden="true">${playIcon(false)}</span><span style="flex:1"><span style="display:block">Listen to ${esc(p.name)}</span><span class="small muted">${voices.length} voice note${voices.length === 1 ? '' : 's'} where ${esc(p.name)} is speaking</span></span><span aria-hidden="true">→</span></button>` : ''}
