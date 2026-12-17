@@ -501,3 +501,15 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .letterpage .lt-foot{text-align:center;font-size:11px;letter-spacing:.06em;color:var(--note-ink);margin:28px 0 0}
 .bookfont .letterpage .lt-p::first-letter,.bookfont .pchap+.pentry.pletter .letterpage .pbody.lt-p::first-letter{float:none;font-size:inherit;line-height:inherit;padding:0;font-family:inherit}
 .pletter{page-break-before:always;break-before:page}
+
+.aboutpage{font-style:italic;padding:18px 6px;text-align:center}
+.aboutpage .ab-p,.bookfont .aboutpage .ab-p{text-align:center;font-style:italic;margin:0 0 .7em}
+.bookfont .pchap+.aboutpage .pbody::first-letter{float:none;font-size:inherit;padding:0}
+.pabout{page-break-after:always;padding-top:30%}
+
+.whodd summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
+.whodd summary::-webkit-details-marker{display:none}
+.whodd .whosel{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.whodd .whocar{transition:transform .2s;color:var(--muted,#888)}
+.whodd[open] .whocar{transform:rotate(180deg)}
+.whodd .chips{margin-top:6px}

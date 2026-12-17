@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.38';
+const VERSION = '0.4.39';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1148,9 +1148,11 @@ async function renderPrint(id) {
   };
   let html = '';
   const shownCh = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) })); // empty chapters are left out of the printed book
+  const ownAbout = b.personId && personById(b.personId)?.about; if (ownAbout) html += `<section class="pabout">${aboutHTML(ownAbout, 'pbody')}</section>`;
   if (shownCh.length) html += `<section class="ptoc"><h2>Contents</h2>${shownCh.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}</section>`;
   for (const ch of shownCh) {
     html += `<h2 class="pchap"><span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`;
+    const ab = ch.personId && personById(ch.personId)?.about; if (ab) html += aboutHTML(ab, 'pbody');
     for (const e of ch.entries) html += await article(e);
   }
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
@@ -1211,7 +1213,7 @@ async function renderWriter(arg) {
     </div>
     <div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}</div></div>
     <div id="chaps"></div>
-    ${S.people.length ? `<div class="section"><p class="lbl" style="margin-top:8px">Who was there</p><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
+    ${S.people.length ? `<details class="section whodd" id="whodd"><summary><span class="lbl" style="margin:0">Who was there</span><span class="whosel small muted" id="whosel"></span><span class="whocar" aria-hidden="true">▾</span></summary><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></details>` : ''}
     <div class="section"><p class="lbl" style="margin-top:8px" id="moodq">${e.date === today() ? 'How did today feel?' : 'How did that day feel?'}</p>
       <div class="mood" role="group" aria-labelledby="moodq">${MOODS.map(m => `<button data-m="${m}" aria-pressed="${e.mood === m}">${m}</button>`).join('')}</div>
       <p class="small muted" style="margin:6px 0 0">Optional. Only you can see it, and it stays out of books.</p></div>
@@ -1288,7 +1290,9 @@ async function renderWriter(arg) {
   q('#chaps').onchange = (ev) => { const sel = ev.target.closest('[data-cb]'); if (!sel) return; e.chapters[sel.dataset.cb] = sel.value || undefined; changed(); };
   q('#fav').onclick = () => { e.fav = !e.fav; q('#fav').textContent = e.fav ? '★' : '☆'; q('#fav').setAttribute('aria-pressed', e.fav); changed(); };
   q('#books') && (q('#books').onclick = (ev) => { const c = ev.target.closest('[data-b]'); if (!c) return; toggle(e.bookIds, c.dataset.b, c); drawChaps(); const fb = bookById(e.bookIds[0]); q('#greet').textContent = fb ? `dear; ${fb.name},` : 'dear; me,'; changed(); });
-  q('#ppl') && (q('#ppl').onclick = (ev) => { const c = ev.target.closest('[data-p]'); if (!c) return; toggle(e.peopleIds, c.dataset.p, c); changed(); });
+  const whoSel = () => { const el = q('#whosel'); if (!el) return; const n = S.people.filter(p => (e.peopleIds || []).includes(p.id)).map(p => p.name); el.textContent = n.length ? n.join(', ') : 'Add people'; };
+  whoSel();
+  q('#ppl') && (q('#ppl').onclick = (ev) => { const c = ev.target.closest('[data-p]'); if (!c) return; toggle(e.peopleIds, c.dataset.p, c); whoSel(); changed(); });
   $app.querySelector('.mood').onclick = (ev) => { const b = ev.target.closest('[data-m]'); if (!b) return; e.mood = e.mood === b.dataset.m ? null : b.dataset.m; $app.querySelectorAll('.mood button').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === e.mood)); changed(); };
   q('#done').onclick = async () => { await closeWriter(); history.length > 1 ? history.back() : go('#/home'); };
   q('#addphoto').onchange = async (ev) => {
@@ -1618,10 +1622,11 @@ function personSheet(p) {
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
     ${babyFields(p)}
+    <label class="field"><span>A few words about them (optional)</span><textarea id="pabout" rows="4" placeholder="Who they are, what they’re like, what you love about them…">${esc(p && p.about || '')}</textarea></label>
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
-    ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them their own book</span></label>'}
+    ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" style="flex:none;width:22px;height:22px"><span>Give them their own book now</span></label><p class="small muted" style="margin:0">You can always make one later, or add them to any book as a chapter.</p>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
@@ -1635,7 +1640,7 @@ function personSheet(p) {
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents];
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       await DB.put('people', rec);
       if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
@@ -1666,7 +1671,8 @@ async function renderPerson(id) {
     ${header('', { back: 'People', extra: '<button class="link" id="edit">Edit</button>' })}
     <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
       <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', p.birthday ? 'born ' + fmtShort(p.birthday) : ''].filter(Boolean).map(esc).join(' · ')}</span></span></div>
-    <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
+    ${p.about ? `<div class="card aboutcard" style="margin-top:16px"><p class="serif" style="font-size:19px;line-height:1.45;margin:0;white-space:pre-wrap">${esc(p.about)}</p><button class="link small" id="aboutedit" style="font-size:13px;margin-top:6px">Edit</button></div>` : `<button class="chip" id="aboutedit" style="margin-top:14px">+ Write a few words about ${esc(p.name)}</button>`}
+    <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : `<button class="btn ghost" id="mkbook">Make them a book</button>`}</div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
     ${birthCard(p)}
@@ -1678,6 +1684,8 @@ async function renderPerson(id) {
   </main>${tabs('people')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
+  $app.querySelector('#aboutedit').onclick = () => personSheet(p);
+  const mk = $app.querySelector('#mkbook'); mk && (mk.onclick = async () => { const b = await addBook(p.name, { personId: p.id }); if (p.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } await load(); go('#/book/' + b.id); });
   const bc = $app.querySelector('#birthedit'); bc && (bc.onclick = () => personSheet(p));
   const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
   $app.querySelector('#aschap').onclick = () => personToBookSheet(p);

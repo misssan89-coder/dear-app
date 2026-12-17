@@ -310,3 +310,6 @@ async function letterPageHTML(b, l, bodyCls) {
     <p class="lt-foot">Sealed ${fmtShort(l.date)} · opened ${fmtShort((l.readAt || l.openOn).slice(0, 10))}</p>
   </div>`;
 }
+
+// The few words written about a person, set as an opening passage: on its own page in their book, or at the start of their chapter.
+const aboutHTML = (text, cls) => `<div class="aboutpage">${text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}</div>`;
