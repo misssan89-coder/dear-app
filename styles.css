@@ -410,3 +410,14 @@ html[data-theme=dark] .av,html[data-theme=dark] .kidnames .av{color:#30312D}
 html[data-theme=dark] .kidcard,html[data-theme=dark] .kidnames button,html[data-theme=dark] .arrival{color:#F8F6F1}
 html[data-theme=dark] .kidmic{background:#F8F6F1}
 html[data-theme=dark] .tree{background-image:radial-gradient(circle,rgba(236,232,224,.12) 1px,transparent 1.2px)}
+
+/* look picker (setup + Settings) */
+.looks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.look{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 10px;border:1px solid var(--line,#E3DBCE);border-radius:14px;background:var(--white);text-align:left;min-height:44px;color:inherit;font:inherit}
+.look[aria-checked=true]{border:2px solid var(--ink,#30312D);padding:11px 9px}
+.lookname{font-weight:500;font-size:15px}
+.lookbooks{display:flex;gap:3px;margin-bottom:4px}
+.lookbooks i{display:block;width:12px;height:30px;border-radius:2px 3px 3px 2px;box-shadow:inset -2px 0 0 rgba(0,0,0,.12)}
+html[data-theme=dark] .look{background:#2A2B28;border-color:#3A3B37}
+html[data-theme=dark] .look[aria-checked=true]{border-color:#F8F6F1}
+html[data-theme=dark] .lookbooks i{box-shadow:inset 0 0 0 1px rgba(248,246,241,.22)}

@@ -2,10 +2,18 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.26';
+const VERSION = '0.4.27';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
+// The three looks someone can pick at setup (and later in Settings → Look). They decide the colours new books start in.
+const LOOKS = {
+  soft: { name: 'Soft', line: 'Light pastel books', covers: ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'] },
+  classic: { name: 'Classic', line: 'Charcoal, navy, forest and linen', covers: ['#30312D', '#E3DBCE', '#2F3E52', '#C0C4C7', '#3E5443', '#8A4B3A'] },
+  dark: { name: 'Dark', line: 'Deep books and dark mode', covers: ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'] },
+};
+const lookCovers = () => (LOOKS[S.coverStyle] || LOOKS.soft).covers;
+const lookPreview = (k) => `<span class="lookbooks" aria-hidden="true">${LOOKS[k].covers.slice(0, 4).map(c => `<i style="background:${c}"></i>`).join('')}</span>`;
 const coverInk = (c) => DARK_COVERS.includes(c) ? '#F8F6F1' : '#30312D';
 function applyTheme(t) {
   const dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -161,7 +169,7 @@ async function load() {
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
-  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme);
+  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme); S.coverStyle = await DB.getMeta('coverStyle', 'soft');
   S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
@@ -178,7 +186,7 @@ async function deleteEntry(id) {
 }
 
 async function addBook(name, opts = {}) {
-  const b = { id: uid(), name, color: opts.color || COVER_COLOURS[S.books.length % LIGHT_COVERS], personId: opts.personId || null, createdAt: new Date().toISOString(), order: S.books.length };
+  const b = { id: uid(), name, color: opts.color || lookCovers()[S.books.length % lookCovers().length], personId: opts.personId || null, createdAt: new Date().toISOString(), order: S.books.length };
   await DB.put('books', b); S.books.push(b); return b;
 }
 
@@ -272,6 +280,9 @@ function renderWelcome(step) {
       <div class="chips" id="extras">
         ${['me', 'us', 'our roots', 'future me'].map(n => `<button class="chip" aria-pressed="${n === 'me' ? 'true' : 'false'}" data-n="${n}"><span class="wm" style="font-size:11px">dear;</span> <span class="serif">${n}</span></button>`).join('')}
       </div>
+      <p class="lbl">Choose a look</p>
+      <p class="small muted" style="margin:-2px 0 8px">The colours your books start in. You can change any book’s colour, or this, later in Settings → Look.</p>
+      <div class="looks" id="looks" role="radiogroup" aria-label="Look">${Object.keys(LOOKS).map(k => `<button class="look" role="radio" aria-checked="${k === 'classic'}" data-look="${k}">${lookPreview(k)}<span class="lookname">${LOOKS[k].name}</span><span class="small muted">${LOOKS[k].line}</span></button>`).join('')}</div>
       <p class="lbl">Gentle nudges</p>
       <label class="note row" style="gap:12px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="obnudge" checked style="flex:none;width:22px;height:22px;margin-top:2px"><span>Now and then, dear; can show a gentle nudge on Home: a birthday or anniversary coming up, or a question if you haven’t written for a few days. They only appear inside the app. You can turn them off any time in Settings.</span></label>
       <div style="margin-top:32px"><button class="btn block" id="done">Take me home</button></div>
@@ -285,12 +296,19 @@ function renderWelcome(step) {
     $app.querySelector('#addp').onclick = add;
     $app.querySelector('#pname').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
     $app.querySelector('#names').onclick = (e) => { const c = e.target.closest('[data-i]'); if (c) { names.splice(+c.dataset.i, 1); draw(); } };
+    const pickLook = async (k) => {
+      S.coverStyle = k; await DB.setMeta('coverStyle', k);
+      S.theme = k === 'dark' ? 'dark' : 'light'; applyTheme(S.theme); await DB.setMeta('theme', S.theme);
+      $app.querySelectorAll('#looks [data-look]').forEach(x => x.setAttribute('aria-checked', x.dataset.look === k));
+    };
+    pickLook(S.coverStyle && S.coverStyle !== 'soft' ? S.coverStyle : 'classic');
+    $app.querySelector('#looks').onclick = (e) => { const b = e.target.closest('[data-look]'); if (b) pickLook(b.dataset.look); };
     $app.querySelector('#extras').onclick = (e) => { const c = e.target.closest('.chip'); if (c) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); };
     const finish = async (make) => {
       add();
       if (make) {
         const extras = [...$app.querySelectorAll('#extras .chip[aria-pressed=true]')].map(c => c.dataset.n);
-        if (extras.includes('me')) await addBook('me', { color: '#E3DBCE' });
+        if (extras.includes('me')) await addBook('me', { color: lookCovers()[0] });
         for (const n of names) {
           const p = { id: uid(), name: n, relation: '', birthday: '', color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
           await DB.put('people', p); S.people.push(p);
@@ -1537,7 +1555,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'theme' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'theme' || r.key === 'coverStyle' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
@@ -1680,7 +1698,9 @@ async function renderSettings() {
     </div>
     <p class="lbl">Look</p>
     <div class="card">
-      <p style="margin:0 0 8px">Dark mode<br><span class="small muted">Easier on the eyes at night. Your book colours stay the same.</span></p>
+      <p style="margin:0 0 8px">New books start in<br><span class="small muted">Books you already have keep their colours. You can change any book’s colour in the book.</span></p>
+      <div class="looks" id="lookSet" role="radiogroup" aria-label="Look for new books">${Object.keys(LOOKS).map(k => `<button class="look" role="radio" aria-checked="${(S.coverStyle || 'soft') === k}" data-look="${k}">${lookPreview(k)}<span class="lookname">${LOOKS[k].name}</span></button>`).join('')}</div>
+      <p style="margin:16px 0 8px">Dark mode<br><span class="small muted">Easier on the eyes at night. Your book colours stay the same.</span></p>
       <div class="seg" role="group" aria-label="Dark mode" id="themeSeg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match phone']].map(([v, l]) => `<button aria-pressed="${(S.theme || 'light') === v}" data-t="${v}">${l}</button>`).join('')}</div>
     </div>
     <p class="lbl">Passwords</p>
@@ -1712,6 +1732,7 @@ async function renderSettings() {
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
   q('#themeSeg').onclick = async (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; applyTheme(S.theme); await DB.setMeta('theme', S.theme); q('#themeSeg').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === S.theme)); };
+  q('#lookSet').onclick = async (e) => { const b = e.target.closest('[data-look]'); if (!b) return; S.coverStyle = b.dataset.look; await DB.setMeta('coverStyle', S.coverStyle); q('#lookSet').querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-checked', x.dataset.look === S.coverStyle)); toast('New books will start in ' + LOOKS[S.coverStyle].name); };
   q('#nudgeOn').onchange = async (e) => { S.nudgesOn = e.target.checked; await DB.setMeta('nudgesOn', S.nudgesOn); toast(S.nudgesOn ? 'Nudges on' : 'Nudges off'); };
   q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
   q('#dayone').onclick = () => q('#dofile').click();
