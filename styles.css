@@ -384,3 +384,11 @@ body[data-kids] .screen.full{padding-bottom:96px}
 .bookfont .pv-chap .small{font-family:var(--bt);letter-spacing:.16em;text-transform:uppercase;font-size:12px}
 .entry.kidentry{background:#E4EADC;border-color:#BAC5AC}
 .kidtag{font-weight:500;color:#4F6045}
+.arrival{position:fixed;inset:0;z-index:40;background:#30312D;color:var(--rice);display:flex;align-items:center;justify-content:center;padding:calc(var(--safe-top) + 24px) 28px calc(var(--safe-bottom) + 24px);text-align:center;animation:arrive .5s ease}
+.arrival-in{max-width:380px}
+.arrival .beaver{filter:invert(1) brightness(1.6);margin:0 auto 6px}
+.envelope{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0 auto;width:150px;height:110px;border:0;border-radius:14px;background:var(--rice);color:var(--ink);font-size:44px;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:bob 2.4s ease-in-out infinite}
+.envelope .small{font-size:13px}
+@keyframes arrive{from{opacity:0}to{opacity:1}}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+@media (prefers-reduced-motion:reduce){.arrival,.envelope{animation:none}}
