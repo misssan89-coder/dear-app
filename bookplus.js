@@ -235,6 +235,33 @@ function bindHeadChips(b, after) {
   const box = $app.querySelector('#bhead'); if (!box) return;
   box.onclick = async (ev) => { const c = ev.target.closest('[data-hf]'); if (!c) return; b.headFont = c.dataset.hf; await DB.put('books', b); after(); };
 }
+// The last page of a book: optional "P.S. I love you." and the writer's own signature (book.ps, book.signature).
+const bookEnding = (b) => (b.ps || b.signature) ? `${b.ps ? '<p class="serif endps">P.S. I love you.</p>' : ''}${b.signature ? `<img class="endsig" src="${b.signature}" alt="Signature">` : ''}` : '';
+const endingChips = (b) => `<div class="chips" id="bend" style="justify-content:center"><button class="chip" data-end="ps" aria-pressed="${!!b.ps}">P.S. I love you.</button><button class="chip" data-end="sign">✍︎ ${b.signature ? 'Sign again' : 'Add my signature'}</button>${b.signature ? '<button class="chip" data-end="nosign">Remove signature</button>' : ''}</div>`;
+function bindEndingChips(b, after) {
+  const box = $app.querySelector('#bend'); if (!box) return;
+  box.onclick = async (ev) => {
+    const c = ev.target.closest('[data-end]'); if (!c) return;
+    if (c.dataset.end === 'ps') { b.ps = !b.ps; await DB.put('books', b); return after(); }
+    if (c.dataset.end === 'nosign') { delete b.signature; await DB.put('books', b); return after(); }
+    signatureSheet(async (url) => { b.signature = url; await DB.put('books', b); after(); });
+  };
+}
+function signatureSheet(onSave) {
+  sheet(`<h2 style="margin:0 0 4px">${H('Sign your book')}</h2><p class="muted small" style="margin:0 0 12px">Sign with your finger. It goes on the last page.</p>
+    <canvas id="sigc" width="900" height="360" style="width:100%;aspect-ratio:5/2;background:#fff;border:1px solid var(--linen);border-radius:14px;touch-action:none;display:block"></canvas>
+    <div class="row" style="margin-top:14px"><button class="btn ghost" id="sigclr">Clear</button><button class="btn" id="sigok">Save signature</button></div>`, (el, close) => {
+    const cv = el.querySelector('#sigc'), ctx = cv.getContext('2d');
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = '#30312D';
+    let down = false, drew = false;
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 900 / r.width, (e.clientY - r.top) * 360 / r.height]; };
+    cv.onpointerdown = (e) => { down = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + .1, y + .1); ctx.stroke(); drew = true; };
+    cv.onpointermove = (e) => { if (!down) return; const [x, y] = pt(e); ctx.lineTo(x, y); ctx.stroke(); };
+    cv.onpointerup = cv.onpointercancel = () => { down = false; };
+    el.querySelector('#sigclr').onclick = () => { ctx.clearRect(0, 0, 900, 360); drew = false; };
+    el.querySelector('#sigok').onclick = () => { if (!drew) { toast('Sign in the box first'); return; } const url = cv.toDataURL('image/png'); close(); onSave(url); };
+  });
+}
 const DATE_OPTS = [['none', 'No dates'], ['date', 'Date'], ['datetime', 'Date and time']];
 const datesChips = (b) => `<div class="chips" id="bdates" role="group" aria-label="Dates on the pages">${DATE_OPTS.map(([k, t]) => `<button class="chip" data-dt="${k}" aria-pressed="${bookDates(b) === k}">${t}</button>`).join('')}</div>`;
 function bindDatesChips(b, after) {
@@ -259,6 +286,7 @@ async function renderPreview(id) {
   }
   if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
   for (const [k, e] of L.rest.entries()) pages.push(await entryPage(e, k === 0));
+  const ending = bookEnding(b); if (ending) pages.push(`<div class="pv-cover pv-end">${ending}</div>`);
   let i = 0;
   $app.innerHTML = `<main class="screen full pvw">
     ${header('', { back: 'Book' })}
@@ -268,6 +296,7 @@ async function renderPreview(id) {
     <div class="row pv-nav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><span class="small muted" id="pvn" style="flex:1;text-align:center"></span><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Headings</p><div style="display:flex;justify-content:center">${headChips(b)}</div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Dates on the pages</p><div style="display:flex;justify-content:center">${datesChips(b)}</div>
+    <p class="lbl" style="text-align:center;margin:10px 0 4px">The last page</p>${endingChips(b)}
     <div class="chips" style="justify-content:center;margin:8px 0"><button class="chip" data-go="#/book/${b.id}">Change what’s in it</button><button class="chip" id="pvarr">Arrange chapters</button></div>
     <button class="btn block" data-go="#/print/${b.id}">Looks good. Save as PDF</button>
     <p class="small muted" style="text-align:center;margin:10px 0 0">The PDF can be printed at home or by a print shop, or put into Canva if you want to design it further.</p>
@@ -282,6 +311,7 @@ async function renderPreview(id) {
   $app.querySelector('#pvprev').onclick = () => turn(-1); $app.querySelector('#pvnext').onclick = () => turn(1);
   $app.querySelector('#pvarr').onclick = () => chaptersSheet(b);
   bindHeadChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
+  bindEndingChips(b, async () => { await renderPreview(id); const n = $app.querySelector('#pvnext'); for (let k = 0; k < 400 && !n.disabled; k++) n.click(); });
   bindDatesChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   let sx = null;
   page.addEventListener('pointerdown', (e) => { sx = e.clientX; });
