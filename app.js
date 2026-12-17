@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.23';
+const VERSION = '0.4.24';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
@@ -196,7 +196,7 @@ async function route() {
     case 'mood': return renderMoods();
     case 'dates': return renderDates();
     case 'review': return renderReview(+arg || new Date().getFullYear());
-    case 'plan': return renderPlan(+arg || new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0));
+    case 'plan': return renderPlan(+arg || planYear());
     case 'letter': return renderLetter(arg);
     case 'letters': return renderLetters();
     case 'kids': return renderKids(arg);
@@ -413,7 +413,7 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
     <div class="row" style="margin-top:10px;gap:8px;align-items:stretch"><button class="card" data-go="#/mood" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center"><span>Moods &amp; goals</span><span class="muted small">Only you see these</span></button><button class="card" data-go="#/private" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🔒 Private</span><span class="muted small">Opens with a password</span></button></div>
-    <button class="card" data-go="#/dates" style="width:100%;text-align:left;min-height:52px;display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span><span>📅 Dates to remember</span><span class="muted small" style="display:block">Birthdays, anniversaries and firsts</span></span><span aria-hidden="true">→</span></button>
+    ${S.teen ? '' : `<div class="row" style="margin-top:8px;gap:8px;align-items:stretch"><button class="card" data-go="#/plan/${planYear()}" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🗓 Your ${planYear()} plan</span><span class="muted small">Goals, one word, a note for next December</span></button><button class="card" data-go="#/dates" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>📅 Dates to remember</span><span class="muted small">Birthdays, anniversaries, firsts</span></button></div>`}
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
@@ -1203,6 +1203,8 @@ const TEMPLATES = {
   'Our story': ['How we met', 'First impressions', 'Our first home', 'Adventures together', 'Hard times', 'Our ambitions', 'How we grew together'],
   'Our roots': ['Grandparents', 'Where we come from', 'Family recipes', 'Traditions', 'Family sayings', 'Stories passed down'],
 };
+// The plan year: next year in December, otherwise this year.
+const planYear = () => new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0);
 function renderBooks() {
   const counts = {}; S.books.forEach(b => counts[b.id] = bookCount(b));
   const y = new Date().getFullYear();
@@ -1219,8 +1221,8 @@ function renderBooks() {
     ${bookIdeas()}
     ${S.teen ? '' : `<p class="lbl">Your years</p>
     <button class="card" id="yearbook" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px;margin-bottom:8px"><span><span class="serif" style="font-size:19px">A year in one book</span><br><span class="small muted">Every memory from a year, a chapter for each month</span></span><span>→</span></button>
-    <div class="row"><button class="cover" style="background-color:#30312D;color:#F8F6F1;aspect-ratio:auto;min-height:110px" data-go="#/review/${y}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y}</span><span class="n">Your year in review</span></span></button>
-    <button class="cover" style="background-color:#E3DBCE;aspect-ratio:auto;min-height:110px" data-go="#/plan/${y + 1}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y + 1}</span><span class="n">Your plan</span></span></button></div>`}
+    <button class="cover" style="background-color:#30312D;color:#F8F6F1;aspect-ratio:auto;min-height:110px;width:100%" data-go="#/review/${y}"><span class="wm">dear;</span><span><span class="serif" style="display:block">${y}</span><span class="n">Your year in review</span></span></button>
+    <button class="link small" data-go="#/plan/${planYear()}" style="margin-top:6px">Your ${planYear()} plan is in Journal →</button>`}
     <p class="lbl">Letters</p>
     <button class="card" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px" data-go="#/letters"><span>Sealed letters</span><span class="muted small">${S.letters.length}</span></button>
     <p class="lbl">Print or export</p>
