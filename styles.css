@@ -477,3 +477,10 @@ html[data-theme=dark] .dstick button{background:#2A2B28}
 .inph .x,.inph .mv{position:absolute;top:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(48,49,45,.72);color:#F8F6F1;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
 .inph .x{right:8px}
 .inph .mv{right:52px;font-size:17px}
+
+/* the last page of a book */
+.pv-end,.pend{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+.pend{margin-top:48px;break-before:page;page-break-before:always}
+.endps{font-size:26px;margin:0}
+.endsig{width:62%;max-width:300px;height:auto}
+html[data-theme=dark] .sheet #sigc{filter:none}
