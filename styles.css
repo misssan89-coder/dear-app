@@ -513,3 +513,17 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .whodd .whocar{transition:transform .2s;color:var(--muted,#888)}
 .whodd[open] .whocar{transform:rotate(180deg)}
 .whodd .chips{margin-top:6px}
+
+.ab-h{font-style:normal;font-size:11px;letter-spacing:2px;text-transform:uppercase;opacity:.6;margin:18px 0 8px;text-align:center}
+.aboutpage .ab-h:first-child{margin-top:0}
+.passadd{width:100%;text-align:left;min-height:52px;border-style:dashed;background:transparent;color:inherit;opacity:.8}
+.aboutcard{margin-bottom:10px}
+.pbooks{margin-top:14px;border:1px solid var(--line,#E3DBCE);border-radius:16px;padding:0 14px}
+.pbooks summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:52px}
+.pbooks summary span:first-child{flex:1}
+.pbooks summary::-webkit-details-marker{display:none}
+.pbooks[open] .whocar{transform:rotate(180deg)}
+.pbrow{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;background:none;border:0;border-top:1px solid var(--line,#E3DBCE);color:inherit;font:inherit;text-align:left;padding:0}
+.pbrow .serif{font-size:19px}
+.pbdot{width:14px;height:20px;border-radius:3px;flex:none}
+#morewrap{display:contents}#morewrap[hidden]{display:none}

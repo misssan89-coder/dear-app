@@ -312,4 +312,7 @@ async function letterPageHTML(b, l, bodyCls) {
 }
 
 // The few words written about a person, set as an opening passage: on its own page in their book, or at the start of their chapter.
+const PASSAGES = [['about', 'Who they are'], ['feel', 'How I feel about them'], ['story', 'Their story']];
+const hasPassages = (p) => !!(p && PASSAGES.some(([k]) => (p[k] || '').trim()));
+const personPassages = (p, cls) => hasPassages(p) ? `<div class="aboutpage">${PASSAGES.filter(([k]) => (p[k] || '').trim()).map(([k, lab]) => `<p class="ab-h">${lab}</p>${p[k].split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}`).join('')}</div>` : '';
 const aboutHTML = (text, cls) => `<div class="aboutpage">${text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}</div>`;
