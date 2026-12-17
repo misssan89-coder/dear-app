@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.28';
+const VERSION = '0.4.30';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1047,15 +1047,44 @@ async function handOver(p) {
 
 // The photo album lives in photos.js, voice notes in voice.js, the family tree in tree.js, gathering memories into books in gather.js.
 
+// ---------- photos placed in the text ----------
+// Each photo can sit above the text, after a paragraph, or below the text (entry.photoPlaces[mediaId]).
+const paragraphs = (body) => (body || '').split(/\n+/).filter(x => x.trim());
+const photoPlace = (e, id) => (e.photoPlaces || {})[id] || 'bottom';
+function placeLabel(e, id) {
+  const p = photoPlace(e, id);
+  if (p === 'top') return 'Above the text';
+  if (p.startsWith('p:')) { const n = +p.slice(2); return n < paragraphs(e.body).length - 1 ? `After paragraph ${n + 1}` : 'Below the text'; }
+  return 'Below the text';
+}
+async function placedHTML(e, media, bodyClass, imgClass, first) {
+  const photos = media.filter(m => m.kind === 'photo'), paras = paragraphs(e.body);
+  const at = { top: [], bottom: [] }; paras.forEach((_, i) => at[i] = []);
+  for (const m of photos) {
+    const p = photoPlace(e, m.id), n = p.startsWith('p:') ? +p.slice(2) : -1;
+    const img = `<img src="${await mediaUrl(m)}" alt=""${e.page && e.page.renderId === m.id ? ' class="fullpage"' : ''}>`;
+    (p === 'top' ? at.top : n >= 0 && n < paras.length - 1 ? at[n] : at.bottom).push(img);
+  }
+  const group = (l) => l.length ? `<div class="${imgClass}">${l.join('')}</div>` : '';
+  return group(at.top) + paras.map((t, i) => `<div class="${bodyClass}${first && i === 0 ? ' dropcap' : ''}">${esc(t)}</div>${group(at[i])}`).join('') + group(at.bottom);
+}
+function placeSheet(e, id, onDone) {
+  const paras = paragraphs(e.body), cur = photoPlace(e, id), now = cur.startsWith('p:') && +cur.slice(2) >= paras.length - 1 ? 'bottom' : cur;
+  const opts = [['top', 'Above the text']].concat(paras.slice(0, -1).map((t, i) => [`p:${i}`, `After “${t.trim().slice(0, 40)}${t.trim().length > 40 ? '…' : ''}”`])).concat([['bottom', 'Below the text']]);
+  sheet(`<h2 style="margin:0 0 4px">${H('Where should this photo go?')}</h2><p class="muted small" style="margin:0 0 12px">It shows there in your books and when you print.</p>
+    <div class="card" id="plc">${opts.map(([v, l]) => `<button class="list-row" data-v="${v}" style="width:100%;border:0;background:none;text-align:left"><span>${esc(l)}</span><span>${now === v ? '✓' : ''}</span></button>`).join('')}</div>
+    ${paras.length < 2 ? '<p class="small muted" style="margin:8px 0 0">Tip: start a new line in your writing to make a new paragraph, then you can put photos in between.</p>' : ''}`, (el, close) => {
+    el.querySelector('#plc').onclick = (ev) => { const b = ev.target.closest('[data-v]'); if (!b) return; e.photoPlaces = { ...(e.photoPlaces || {}), [id]: b.dataset.v }; close(); onDone(); };
+  });
+}
+
 // ---------- print a book (Save as PDF) ----------
 async function renderPrint(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const article = async (e) => {
     const media = await DB.mediaFor(e.id);
-    const imgs = [];
-    for (const m of media.filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
-    return `<article class="pentry">${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}<div class="pbody">${esc(e.body)}</div>${imgs.length ? `<div class="pimgs">${imgs.join('')}</div>` : ''}</article>`;
+    return `<article class="pentry">${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${await placedHTML(e, media, 'pbody', 'pimgs', false)}</article>`;
   };
   let html = '';
   const shownCh = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) })); // empty chapters are left out of the printed book
@@ -1116,7 +1145,7 @@ async function renderWriter(arg) {
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
-      ${S.teen ? '<button type="button" id="doodlebtn">✏︎ Doodle</button>' : ''}
+      ${S.teen ? `<button type="button" id="doodlebtn">✏︎ Doodle</button><button type="button" id="pagebtn">📒 ${e.page ? 'Edit page' : 'Scrapbook page'}</button>` : ''}
     </div>
     <div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}</div></div>
     <div id="chaps"></div>
@@ -1163,6 +1192,15 @@ async function renderWriter(arg) {
     ev.target.value = ''; drawMedia(); markSaved();
   };
   q('#recbtn').onclick = () => toggleRecording();
+  q('#pagebtn') && (q('#pagebtn').onclick = async () => { await ensureSaved(); openScrapbook(e, async (page, blob) => {
+    if (!writer) return;
+    if (page.renderId) { await DB.del('media', page.renderId); if (urls.has(page.renderId)) { URL.revokeObjectURL(urls.get(page.renderId)); urls.delete(page.renderId); } }
+    const m = { id: uid(), entryId: e.id, kind: 'photo', blob, mime: 'image/jpeg', name: 'Scrapbook page', createdAt: e.page && e.page.createdAt ? e.page.createdAt : new Date().toISOString() };
+    await DB.put('media', m);
+    e.page = { ...page, renderId: m.id }; await saveEntry(e);
+    writer.media = (await DB.mediaFor(e.id)).filter(x => x.kind !== 'pageitem');
+    drawMedia(); markSaved(); q('#pagebtn').textContent = '📒 Edit page'; toast('Page saved');
+  }); });
   q('#doodlebtn') && (q('#doodlebtn').onclick = () => openDoodle(async (blob) => {
     if (!writer) return;
     const m = { id: uid(), entryId: e.id, kind: 'photo', blob, mime: 'image/jpeg', name: 'Doodle', createdAt: new Date().toISOString() };
@@ -1183,7 +1221,7 @@ function toggle(arr, id, chip) {
 async function drawMedia() {
   const box = $app.querySelector('#mediabox'); if (!box || !writer) return;
   const photos = writer.media.filter(m => m.kind === 'photo'), voices = writer.media.filter(m => m.kind === 'voice');
-  box.innerHTML = `${photos.length ? `<div class="media">${photos.map(m => `<div class="ph"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Delete photo">×</button></div>`).join('')}</div>${photos.length ? '<p class="small muted" style="margin:-6px 0 8px">Tap a photo to see it bigger, or × to delete it.</p>' : ''}` : ''}
+  box.innerHTML = `${photos.length ? `<div class="media">${photos.map(m => `<div class="ph"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Delete photo">×</button><button class="pl" data-place="${m.id}">${esc(placeLabel(writer.e, m.id))}</button></div>`).join('')}</div>${photos.length ? '<p class="small muted" style="margin:-6px 0 8px">Tap a photo to see it bigger, × to delete it, or the label to choose where it goes in your writing.</p>' : ''}` : ''}
     ${voices.map((m, i) => `<div class="voice"><div class="row" style="gap:6px">${icon('mic', 18)}<audio controls preload="metadata" data-audio="${m.id}"></audio><button class="iconbtn" data-rm="${m.id}" aria-label="Delete voice note ${i + 1}">×</button></div>
       <button class="spk" data-spk="${m.id}">Speaking: <b>${esc(m.speakerId ? speakerName(m.speakerId).replace(' (you)', '') : 'who?')}</b> <span aria-hidden="true">›</span></button></div>`).join('')}`;
   for (const m of writer.media) {
@@ -1194,6 +1232,8 @@ async function drawMedia() {
   }
   const removeOne = async (id) => { await DB.del('media', id); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
   box.onclick = async (ev) => {
+    const pl = ev.target.closest('[data-place]');
+    if (pl) { placeSheet(writer.e, pl.dataset.place, async () => { await ensureSaved(); await saveEntry(writer.e); drawMedia(); markSaved(); }); return; }
     const v = ev.target.closest('[data-view]');
     if (v) { const ps = writer.media.filter(m => m.kind === 'photo'); photoViewer(ps, ps.findIndex(m => m.id === v.dataset.view), { deleteOne: (m) => removeOne(m.id) }); return; }
     const sp = ev.target.closest('[data-spk]');

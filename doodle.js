@@ -6,10 +6,11 @@ const DOODLE_PAPERS = [['#FFFFFF', 'White'], ['#F8F6F1', 'Rice'], ['#E4EADC', 'S
 const DOODLE_STICKERS = ['⭐', '❤️', '✨', '🔥', '🌈', '🌙', '☀️', '🌸', '🎧', '🎮', '⚽', '🎨', '📸', '🍕', '🧋', '😂', '😎', '🥲', '🤍', '💭', '🐶', '🐱', '🦋', '✈️', '🏆', '🎂'];
 const DOODLE_BEAVERS = ['wave', 'read', 'photo', 'voice', 'letter', 'gift', 'rest'];
 
-function openDoodle(onSave) {
+function openDoodle(onSave, opts = {}) {
+  const clear = !!opts.transparent; // for scrapbook pages: only the ink is kept, so the page shows through
   const N = 1080; // square canvas, in pixels
   const ov = document.createElement('div');
-  ov.className = 'doodle';
+  ov.className = 'doodle' + (clear ? ' clear' : '');
   ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Doodle');
   ov.innerHTML = `
     <div class="dtop"><button class="link" id="dx">Cancel</button><span class="serif" style="font-size:20px">Doodle</span><button class="btn" id="dok" style="min-height:38px;padding:0 16px">Save</button></div>
@@ -26,6 +27,7 @@ function openDoodle(onSave) {
   let paper = '#FFFFFF', pen = '#30312D', size = 14, tool = 'pen', sticker = null, stickerSize = 160, photo = null, changed = false;
   const undo = [];
   const paintBg = () => {
+    if (clear) { bctx.clearRect(0, 0, N, N); return; }
     bctx.fillStyle = paper; bctx.fillRect(0, 0, N, N);
     if (photo) { const s = Math.max(N / photo.width, N / photo.height), w = photo.width * s, h = photo.height * s; bctx.drawImage(photo, (N - w) / 2, (N - h) / 2, w, h); }
   };
@@ -72,19 +74,19 @@ function openDoodle(onSave) {
     }
     p.innerHTML = `${tool === 'pen' ? `<div class="chips dcols" id="dcols">${DOODLE_PENS.map(c => `<button class="chip" data-c="${c}" aria-label="Pen colour" aria-pressed="${pen === c}" style="background:${c}"></button>`).join('')}</div>` : ''}
       <div class="seg mini" role="group" aria-label="Pen size" id="dsz" style="margin-top:8px">${[['Thin', 6], ['Medium', 14], ['Thick', 30]].map(([l, v]) => `<button data-v="${v}" aria-pressed="${size === v}">${l}</button>`).join('')}</div>
-      <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;justify-content:center">
+      ${clear ? '' : `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;justify-content:center">
         <span class="small muted">Paper</span>${DOODLE_PAPERS.map(([c, l]) => `<button class="chip dpaper" data-p="${c}" aria-label="${l} paper" aria-pressed="${!photo && paper === c}" style="background:${c}"></button>`).join('')}
         <label class="chip dphoto">📷 On a photo<input type="file" accept="image/*" id="dph" class="sr"></label>
-      </div>`;
+      </div>`}`;
     q('#dcols') && (q('#dcols').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; pen = b.dataset.c; drawPane(); });
     q('#dsz').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; size = +b.dataset.v; drawPane(); };
     p.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { paper = b.dataset.p; photo = null; paintBg(); changed = true; drawPane(); });
-    q('#dph').onchange = async (e) => {
+    q('#dph') && (q('#dph').onchange = async (e) => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       const img = new Image(); const u = URL.createObjectURL(f); img.src = u;
       try { await img.decode(); photo = img; paintBg(); changed = true; drawPane(); } catch (_) { toast('That photo could not be opened.'); }
       URL.revokeObjectURL(u);
-    };
+    });
   };
   drawPane();
   q('#dtool').onclick = (e) => { const b = e.target.closest('[data-t]'); if (!b) return; tool = b.dataset.t; q('#dtool').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b)); drawPane(); };
@@ -94,7 +96,7 @@ function openDoodle(onSave) {
   q('#dok').onclick = () => {
     if (!changed) return close();
     const out = document.createElement('canvas'); out.width = out.height = N;
-    const o = out.getContext('2d'); o.drawImage(bg, 0, 0); o.drawImage(ink, 0, 0);
-    out.toBlob(async (b) => { close(); if (b) await onSave(b); }, 'image/jpeg', 0.9);
+    const o = out.getContext('2d'); if (!clear) o.drawImage(bg, 0, 0); o.drawImage(ink, 0, 0);
+    out.toBlob(async (b) => { close(); if (b) await onSave(b); }, clear ? 'image/png' : 'image/jpeg', 0.9);
   };
 }
