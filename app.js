@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.41';
+const VERSION = '0.4.42';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -319,8 +319,8 @@ function renderWelcome(step) {
         for (const [i, n] of names.entries()) {
           const p = { id: uid(), name: n, relation: '', birthday: '', isChild: kidSet.has(i), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
           await DB.put('people', p); S.people.push(p);
-          const b = await addBook(n, { personId: p.id });
-          if (p.isChild && TEMPLATES['A child’s book']) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); }
+          // Only a child gets a book of their own (for Kids mode and handing over one day). Everyone else lives in People and joins books as a chapter.
+          if (p.isChild) { const b = await addBook(n, { personId: p.id }); if (TEMPLATES['A child’s book']) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
         }
         for (const x of extras.filter(x => x !== 'me')) await addBook(x);
       }
@@ -446,6 +446,7 @@ function renderJournal(arg) {
   const v = calState.view;
   $app.innerHTML = `<main class="screen">
     ${header('Journal')}
+    <div class="chips jmore" style="margin-top:12px"><button class="chip" data-go="#/mood">${icon('heart', 16)} Moods</button><button class="chip" data-go="#/private">${icon('lock', 16)} Private</button>${S.teen ? '' : `<button class="chip" data-go="#/plan/${planYear()}">${icon('cal', 16)} Plan</button><button class="chip" data-go="#/dates">${icon('cal', 16)} Dates</button>`}</div>
     <div class="seg" role="group" aria-label="View" style="margin-top:12px">
       <button aria-pressed="${v === 'entries'}" data-go="#/journal/entries">Entries</button>
       <button aria-pressed="${v === 'calendar'}" data-go="#/journal/calendar">Calendar</button>
@@ -453,7 +454,6 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
     <div id="jbody"></div>
-    <p class="lbl">More in Journal</p><div class="chips jmore"><button class="chip" data-go="#/mood">${icon('heart', 16)} Moods</button><button class="chip" data-go="#/private">${icon('lock', 16)} Private</button>${S.teen ? '' : `<button class="chip" data-go="#/plan/${planYear()}">${icon('cal', 16)} Plan</button><button class="chip" data-go="#/dates">${icon('cal', 16)} Dates</button>`}</div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
 }
@@ -1445,6 +1445,19 @@ function renderBooks() {
   bindBookIdeas($app); bindNewBookIdeas($app);
   const yb = $app.querySelector('#yearbook'); yb && (yb.onclick = () => yearBookSheet());
 }
+// Removes a book. Its memories stay in the journal. A person's own book hands its memories back to that person, so they stay under their name and can join any book as a chapter.
+async function removeBook(book) {
+  const who = book.personId && personById(book.personId);
+  const msg = who ? `The book is removed. Its memories and ${who.name}’s pages stay under their name in People, and you can add ${who.name} to any book as a chapter.` : 'The book is removed. Its memories stay in your journal and any other books.';
+  if (!(await confirmSheet(`Remove “${book.name}”?`, msg, 'Remove book', true))) return;
+  for (const e of S.entries.filter(x => (x.bookIds || []).includes(book.id))) {
+    e.bookIds = e.bookIds.filter(id => id !== book.id);
+    if (who) { e.peopleIds = e.peopleIds || []; if (!e.peopleIds.includes(who.id)) e.peopleIds.push(who.id); }
+    await saveEntry(e);
+  }
+  await DB.del('books', book.id); await load();
+  if (who) { go('#/person/' + who.id); setTimeout(() => personToBookSheet(who), 350); } else go('#/books');
+}
 function bookSheet(book, preset) {
   sheet(`<h2>${H(book ? 'Edit book' : 'A new book')}</h2>
     <label class="field"><span>dear; …</span><input id="bn" value="${esc(book ? book.name : '')}" placeholder="e.g. Freddie, us, our roots"></label>
@@ -1454,7 +1467,7 @@ function bookSheet(book, preset) {
     ${book ? '' : `<div class="chips" id="tpl" style="margin-bottom:8px">${Object.keys(TEMPLATES).map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}
     <textarea id="chs" class="search" style="min-height:120px;border-radius:14px;padding:10px 14px;margin:0" placeholder="One chapter per line" aria-label="Chapters, one per line">${esc((book && book.chapters || []).join('\n'))}</textarea>
     <div class="row" style="margin-top:20px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>${book ? 'Save' : 'Make book'}</button></div>
-    ${book ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Delete this book (memories stay in your journal)</button>' : ''}`,
+    ${book ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this book (memories stay in your journal)</button>' : ''}`,
   (el, close) => {
     let colour = book ? book.color : COVER_COLOURS[0];
     el.querySelector('#cc').onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; colour = c.dataset.c; el.querySelectorAll('#cc .chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.c === colour)); };
@@ -1474,12 +1487,7 @@ function bookSheet(book, preset) {
       } else { const b = await addBook(n, { color: colour }); b.chapters = chapters; await DB.put('books', b); close(); await load(); go('#/book/' + b.id); }
     };
     const d = el.querySelector('[data-del]');
-    d && (d.onclick = async () => {
-      close();
-      if (!(await confirmSheet('Delete this book?', 'The book is removed. Its memories stay in your journal and any other books.', 'Delete book', true))) return;
-      for (const e of S.entries.filter(x => (x.bookIds || []).includes(book.id))) { e.bookIds = e.bookIds.filter(id => id !== book.id); await saveEntry(e); }
-      await DB.del('books', book.id); await load(); go('#/books');
-    });
+    d && (d.onclick = () => { close(); removeBook(book); });
   });
 }
 function renderBook(id) {
@@ -1510,9 +1518,11 @@ function renderBook(id) {
     ${bookIdeasCard(b)}
     ${list.length ? '<p class="small muted" style="margin:14px 0 0">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</p>' : ''}
     ${list.length || L.chapters.length ? `<div class="${bookFontClass(b)}">${body}</div>` : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
+    <div style="margin-top:28px;text-align:center"><button class="link small" id="rmbook" style="color:#8A3B2E">${b.personId && personById(b.personId) && !personById(b.personId).isChild ? `Turn into a chapter instead` : 'Remove this book'}</button></div>
   </main>${tabs('books')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => bookSheet(b);
+  $app.querySelector('#rmbook').onclick = () => removeBook(b);
   $app.querySelector('#addm').onclick = () => memoriesPickerSheet(b);
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
@@ -1636,12 +1646,12 @@ function personSheet(p) {
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
-    ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" style="flex:none;width:22px;height:22px"><span>Give them their own book now</span></label><p class="small muted" style="margin:0">You can always make one later, or add them to any book as a chapter.</p>'}
+    ${p ? '' : '<div id="pbookwrap"><label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them a childhood book</span></label><p class="small muted" style="margin:0">For Kids mode, and to hand over to them one day.</p></div>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
-    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; el.querySelector('#pmore').hidden = ch.checked; el.querySelector('#pablab').textContent = ch.checked ? 'Their page' : 'Who they are'; };
+    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; el.querySelector('#pmore').hidden = ch.checked; el.querySelector('#pablab').textContent = ch.checked ? 'Their page' : 'Who they are'; const bw = el.querySelector('#pbookwrap'); bw && (bw.hidden = !ch.checked); };
     rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; showBaby(); };
     ch.onchange = showBaby; showBaby(); bindBabyFields(el);
     const parents = new Set((p && p.parentIds) || []);
@@ -1653,7 +1663,7 @@ function personSheet(p) {
       rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       await DB.put('people', rec);
-      if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
+      if (!p && ch.checked && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
       close(); await load(); route();
     };
@@ -1707,8 +1717,8 @@ async function renderPerson(id) {
     <p class="lbl">Memories with ${esc(p.name)}</p>
     ${list.map(entryCard).join('') || `<div class="empty"><span class="serif">No memories yet.</span>Tap “Write about ${esc(p.name)}”, or pick them under “Who was there” when you write.</div>`}
     <p class="lbl">Put ${esc(p.name)} in a book</p>
-    <p class="small muted" style="margin:0 0 8px">Everything here stays under ${esc(p.name)}’s name until you choose. Their pages and memories go in with them.</p>
-    <div class="chips"><button class="chip" id="aschap">Add as a chapter in a book</button>${pb ? `<button class="chip" data-go="#/book/${pb.id}">Open their own book</button>` : `<button class="chip" id="mkbook">Make them a book of their own</button>`}</div>
+    <p class="small muted" style="margin:0 0 8px">Everything here stays under ${esc(p.name)}’s name until you choose. Add them to a book and they become a chapter, with their pages and memories in it.</p>
+    <div class="chips"><button class="chip" id="aschap">Add as a chapter in a book</button>${pb ? `<button class="chip" data-go="#/book/${pb.id}">Open their own book</button>` : p.isChild ? `<button class="chip" id="mkbook">Make them a childhood book</button>` : ''}</div>
   </main>${tabs('people')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);

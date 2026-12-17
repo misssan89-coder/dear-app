@@ -527,3 +527,4 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .pbrow .serif{font-size:19px}
 .pbdot{width:14px;height:20px;border-radius:3px;flex:none}
 #morewrap{display:contents}#morewrap[hidden]{display:none}
+.jmore{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.jmore::-webkit-scrollbar{display:none}.jmore .chip{flex:none}
