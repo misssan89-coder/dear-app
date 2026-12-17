@@ -316,4 +316,14 @@ const PASSAGES = [['about', 'Who they are'], ['feel', 'How I feel about them'], 
 const passKeys = (p) => p && p.isChild ? [['about', '']] : PASSAGES;
 const hasPassages = (p) => !!(p && passKeys(p).some(([k]) => (p[k] || '').trim()));
 const personPassages = (p, cls) => hasPassages(p) ? `<div class="aboutpage">${passKeys(p).filter(([k]) => (p[k] || '').trim()).map(([k, lab]) => `${lab ? `<p class="ab-h">${lab}</p>` : ''}${p[k].split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}`).join('')}</div>` : '';
+// The same words as pages laid out like any memory: a title, then the writing. The first one after a chapter opener gets the drop cap.
+const personEntryPages = (p, cls, firstDrop) => !hasPassages(p) ? [] : passKeys(p).filter(([k]) => (p[k] || '').trim()).map(([k, lab], i) =>
+  `<h3>${esc(lab || p.name)}</h3>${p[k].split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map((x, j) => `<div class="${cls}${firstDrop && i === 0 && j === 0 ? ' dropcap' : ''}">${esc(x)}</div>`).join('')}`);
+// Photos kept in a person's file (not in any memory). Stored as media with entryId "person:<id>".
+const personFileKey = (pid) => 'person:' + pid;
+const personPhotos = async (p) => p ? (await DB.mediaFor(personFileKey(p.id))).filter(m => m.kind === 'photo').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')) : [];
+async function personPhotoPage(p, imgCls) {
+  const ph = await personPhotos(p); if (!ph.length) return '';
+  return `<h3>${esc(p.isChild ? p.name : 'Photos of ' + p.name)}</h3><div class="${imgCls}">${(await Promise.all(ph.map(async m => `<img src="${await mediaUrl(m)}" alt="">`))).join('')}</div>`;
+}
 const aboutHTML = (text, cls) => `<div class="aboutpage">${text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}</div>`;

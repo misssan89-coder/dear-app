@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.42';
+const VERSION = '0.4.44';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1148,11 +1148,11 @@ async function renderPrint(id) {
   };
   let html = '';
   const shownCh = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) })); // empty chapters are left out of the printed book
-  const ownP = b.personId && personById(b.personId); if (hasPassages(ownP)) html += `<section class="pabout">${personPassages(ownP, 'pbody')}</section>`;
+  const ownP = b.personId && personById(b.personId); html += personEntryPages(ownP, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ownP, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
   if (shownCh.length) html += `<section class="ptoc"><h2>Contents</h2>${shownCh.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}</section>`;
   for (const ch of shownCh) {
     html += `<h2 class="pchap"><span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`;
-    const ab = ch.personId && personById(ch.personId); if (hasPassages(ab)) html += personPassages(ab, 'pbody');
+    const ab = ch.personId && personById(ch.personId); html += personEntryPages(ab, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ab, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
     for (const e of ch.entries) html += await article(e);
   }
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
@@ -1674,6 +1674,7 @@ function personSheet(p) {
       for (const e of S.entries.filter(x => (x.peopleIds || []).includes(p.id))) { e.peopleIds = e.peopleIds.filter(id => id !== p.id); await saveEntry(e); }
       for (const b of S.books.filter(b => b.personId === p.id)) { b.personId = null; await DB.put('books', b); }
       for (const o of S.people.filter(o => (o.parentIds || []).includes(p.id))) { o.parentIds = o.parentIds.filter(x => x !== p.id); await DB.put('people', o); }
+      for (const m of await DB.mediaFor(personFileKey(p.id))) await DB.del('media', m.id);
       await DB.del('people', p.id); await load(); go('#/people');
     });
   });
@@ -1700,18 +1701,21 @@ async function renderPerson(id) {
   const kid = p.isChild && S.childrenOn && !S.teen;
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'People', extra: '<button class="link" id="edit">Edit</button>' })}
-    <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
+    <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" id="pavatar" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;overflow:hidden;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
       <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', p.birthday ? 'born ' + fmtShort(p.birthday) : ''].filter(Boolean).map(esc).join(' · ')}</span></span></div>
     <div class="row" style="margin:18px 0 6px"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button></div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
     ${birthCard(p)}
-    <p class="lbl">${esc(p.name)}’s pages</p>
+    <p class="lbl">${esc(p.name)}’s file</p>
+    <p class="small muted" style="margin:-4px 0 10px">Everything about ${esc(p.name)} in one place. When you add them to a book, this becomes their chapter.</p>
     ${p.isChild ? ((p.about || '').trim()
       ? `<div class="card aboutcard"><p class="serif" style="font-size:19px;line-height:1.45;margin:0;white-space:pre-wrap">${esc(p.about)}</p><button class="link small" data-pass="about" style="font-size:13px;margin-top:6px">Edit</button></div>`
       : `<button class="card passadd" data-pass="about"><span>+ Write ${esc(p.name)}’s page</span></button>`) : PASSAGES.map(([k, lab]) => (p[k] || '').trim()
       ? `<div class="card aboutcard"><div class="row"><span class="small muted" style="flex:1">${lab}</span><button class="link small" data-pass="${k}">Edit</button></div><p class="serif" style="font-size:19px;line-height:1.45;margin:4px 0 0;white-space:pre-wrap">${esc(p[k])}</p></div>`
       : `<button class="card passadd" data-pass="${k}"><span>+ ${lab}</span></button>`).join('')}
+    <div class="row" style="margin:16px 0 6px;align-items:center"><span class="small muted" style="flex:1">Photos of ${esc(p.name)}</span><label style="display:contents"><input type="file" accept="image/*" multiple id="pfphoto" class="sr"><button type="button" class="link small" onclick="this.previousElementSibling.click()">+ Add photos</button></label></div>
+    <div class="pfgrid" id="pfgrid"></div>
     ${voices.length ? `<p class="lbl">${esc(p.name)}’s voice</p><button class="card" id="hear" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;min-height:60px"><span class="vplay" aria-hidden="true">${playIcon(false)}</span><span style="flex:1"><span style="display:block">Listen to ${esc(p.name)}</span><span class="small muted">${voices.length} voice note${voices.length === 1 ? '' : 's'} where ${esc(p.name)} is speaking</span></span><span aria-hidden="true">→</span></button>` : ''}
     ${letters.length ? `<p class="lbl">Letters to ${esc(p.name)}</p>${letters.map(letterCard).join('')}` : ''}
     <p class="lbl">Memories with ${esc(p.name)}</p>
@@ -1723,6 +1727,26 @@ async function renderPerson(id) {
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
   $app.querySelectorAll('[data-pass]').forEach(x => x.onclick = () => passageSheet(p, x.dataset.pass));
+  const drawPF = async () => {
+    const ph = await personPhotos(p), grid = $app.querySelector('#pfgrid'); if (!grid) return;
+    grid.innerHTML = ph.length ? (await Promise.all(ph.map(async m => `<button class="pfimg" data-m="${m.id}" aria-label="Open photo"><img src="${await mediaUrl(m)}" alt=""></button>`))).join('') : `<p class="small muted" style="margin:0;grid-column:1/-1">No photos yet. Add a few, like a portrait or old photos of ${esc(p.name)}.</p>`;
+    const av = $app.querySelector('#pavatar'); if (av && ph.length) av.innerHTML = `<img src="${await mediaUrl(ph[0])}" alt="">`;
+    grid.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      const m = ph.find(x => x.id === b.dataset.m);
+      sheet(`<img src="${urls.get(m.id)}" alt="" style="width:100%;border-radius:12px;display:block;max-height:60vh;object-fit:contain">
+        <div class="row" style="margin-top:14px"><button class="btn ghost" data-x>Close</button><button class="btn" data-first>Use as their picture</button></div>
+        <button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove from ${esc(p.name)}’s file</button>`, (el, close) => {
+        el.querySelector('[data-x]').onclick = close;
+        el.querySelector('[data-first]').onclick = async () => { const first = ph[0]; if (first && first.id !== m.id) { m.createdAt = new Date(new Date(first.createdAt || Date.now()).getTime() - 1000).toISOString(); await DB.put('media', m); } close(); drawPF(); };
+        el.querySelector('[data-del]').onclick = async () => { close(); if (!(await confirmSheet('Remove this photo?', `It’s taken out of ${p.name}’s file.`, 'Remove', true))) return; await DB.del('media', m.id); const av = $app.querySelector('#pavatar'); if (av) av.textContent = p.name[0] || '?'; drawPF(); };
+      });
+    });
+  };
+  drawPF();
+  $app.querySelector('#pfphoto').onchange = async (ev) => {
+    for (const f of ev.target.files) await DB.put('media', { id: uid(), entryId: personFileKey(p.id), kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() });
+    ev.target.value = ''; drawPF();
+  };
   const mk = $app.querySelector('#mkbook'); mk && (mk.onclick = async () => { const b = await addBook(p.name, { personId: p.id }); if (p.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } await load(); go('#/book/' + b.id); });
   const bc = $app.querySelector('#birthedit'); bc && (bc.onclick = () => personSheet(p));
   const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
