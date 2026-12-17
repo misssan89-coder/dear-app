@@ -259,7 +259,6 @@ async function renderPreview(id) {
   }
   if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
   for (const [k, e] of L.rest.entries()) pages.push(await entryPage(e, k === 0));
-  pages.push(`<div class="pv-cover"><p class="serif" style="font-size:26px">P.S. I love you.</p></div>`);
   let i = 0;
   $app.innerHTML = `<main class="screen full pvw">
     ${header('', { back: 'Book' })}

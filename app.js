@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.31';
+const VERSION = '0.4.32';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -379,7 +379,6 @@ function renderHome() {
     <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="sr" data-hide="${e.id}">Hide from Lately</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
     ${exportOld ? `<p class="small muted" style="margin-top:16px">Last copy exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. <button class="link small" data-go="#/settings" style="font-size:13px;min-height:32px">Export</button></p>` : ''}
-    <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>${tabs('home')}`;
   hydrateThumbs();
   // Hiding only tidies the Lately list. The memory stays in Journal, books and everywhere else.
@@ -1096,7 +1095,7 @@ async function renderPrint(id) {
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
   for (const e of L.rest) html += await article(e);
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
-    <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}<p class="serif" style="text-align:center;font-size:22px;margin-top:40px">P.S. I love you.</p></div>`;
+    <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}</div>`;
   // Page numbers and the book's title in the page margins (shown where the browser supports it: Chrome and Android; iPhone leaves them out).
   const ps = document.createElement('style'); ps.id = 'pagestyle';
   ps.textContent = `@page{margin:18mm 16mm 20mm;@top-center{content:${JSON.stringify(b.name)};font:9pt 'EB Garamond',serif;letter-spacing:.12em;color:#66625B}@bottom-center{content:counter(page);font:10pt 'EB Garamond',serif;color:#66625B}}@page:first{@top-center{content:none}@bottom-center{content:none}}`;
