@@ -531,3 +531,8 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .pfgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
 .pfimg{padding:0;border:0;background:none;aspect-ratio:1;border-radius:10px;overflow:hidden}
 .pfimg img,#pavatar img{width:100%;height:100%;object-fit:cover;display:block}
+.bsw{border-radius:4px 10px 10px 4px;background:transparent}
+.bsw .cover{position:relative;z-index:1;width:100%;display:flex}
+.vswipe.bsw+.vswipe.bsw{margin-top:0}
+.bsw .vunder{border-radius:inherit;padding-right:10px;font-size:12px}
+.prsw{border-radius:0}.prsw .pbrow{position:relative;z-index:1;background:var(--rice)}
