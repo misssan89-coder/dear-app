@@ -132,7 +132,7 @@ async function treeImage() {
   const ink = '#30312D', rice = '#F8F6F1', linen = '#E3DBCE', stone = '#A99B8F', muted = '#6F6A63';
   g.fillStyle = rice; g.fillRect(x0, y0, w, h);
   g.fillStyle = ink; g.textAlign = 'center'; g.font = "italic 44px 'Instrument Serif', Georgia, serif";
-  g.fillText(`The family of ${S.name || 'us'}`, (x0 + x1) / 2, y0 + 70);
+  g.fillText('The family', (x0 + x1) / 2, y0 + 70);
   g.font = "12px Inter, system-ui, sans-serif"; g.fillStyle = muted; g.fillText(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), (x0 + x1) / 2, y0 + 96);
   const at = new Map(L.all.map(n => [n.id, n]));
   g.strokeStyle = stone; g.lineWidth = 1.5;
@@ -168,7 +168,7 @@ async function treeImage() {
 async function saveTreeImage() {
   toast('Making the picture…');
   const blob = await treeImage(); if (!blob) { toast('Couldn’t make the picture'); return; }
-  await shareOrDownload(blob, `dear family tree ${today()}.png`);
+  await shareOrDownload(blob, `the family ${today()}.png`);
 }
 
 function drawTree(host) {
