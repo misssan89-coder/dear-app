@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.36';
+const VERSION = '0.4.37';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -675,6 +675,14 @@ function renderLetters() {
     <button class="btn block" style="margin-top:14px" data-go="#/letter/new">Write a letter</button>
   </main>${tabs('people')}`;
 }
+// Voice notes inside a letter. Editable while writing; just players once it has opened.
+async function drawLetterVoices(l, editable) {
+  const box = $app.querySelector('#lvoices'); if (!box) return 0;
+  const vs = (await DB.mediaFor(l.id)).filter(m => m.kind === 'voice').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  box.innerHTML = vs.map((m, i) => `<div class="voice" style="margin-top:12px"><div class="row" style="gap:6px">${icon('mic', 18)}<audio controls preload="metadata" data-audio="${m.id}"></audio>${editable ? `<button class="iconbtn" data-rm="${m.id}" aria-label="Delete voice note ${i + 1}">×</button>` : ''}</div></div>`).join('');
+  for (const m of vs) { const el = box.querySelector(`[data-audio="${m.id}"]`); if (el) el.src = await mediaUrl(m); }
+  return vs.length;
+}
 async function renderLetter(arg) {
   const [idPart, qs] = (arg || 'new').split('?');
   const params = new URLSearchParams(qs || '');
@@ -705,8 +713,10 @@ async function renderLetter(arg) {
     $app.innerHTML = `<main class="screen">${header('', { back: 'Back' })}
       <p class="small muted" style="margin-top:16px">Written ${fmtLong(l.date)} · opened ${fmtLong(l.readAt.slice(0, 10))}</p>
       <div class="serif" style="font-size:26px;margin:8px 0 12px">dear; ${esc(letterTo(l))},</div>
-      <div style="white-space:pre-wrap;font-size:17px;line-height:1.7">${esc(l.body)}</div>
+      ${l.body ? `<div style="white-space:pre-wrap;font-size:17px;line-height:1.7">${esc(l.body)}</div>` : ''}
+      <div id="lvoices"></div>
       <div class="signoff"><span class="serif">P.S. I love you.</span></div></main>`;
+    await drawLetterVoices(l, false);
     return;
   }
   $app.innerHTML = `<div class="writer"><main class="screen">
@@ -715,7 +725,10 @@ async function renderLetter(arg) {
     <label class="field"><span>Opens on</span><input type="date" id="open" min="${today()}" value="${esc(l.openOn)}"></label>
     <div class="chips" id="quick" style="margin:-4px 0 8px"></div>
     <div class="serif greet" id="greet">dear; ${esc(letterTo(l))},</div>
-    <textarea class="body-in" id="body" placeholder="Write your letter…" aria-label="Your letter">${esc(l.body)}</textarea>
+    <textarea class="body-in" id="body" placeholder="Write your letter… or leave a voice note" aria-label="Your letter">${esc(l.body)}</textarea>
+    <div id="lvoices"></div>
+    <div class="tools"><button type="button" id="lrec">${icon('mic', 18)} Voice note</button></div>
+    <p class="small muted" style="margin:6px 0 0">Say it in your own voice. It stays sealed with the letter.</p>
     <button class="btn block" id="seal" style="margin-top:20px">Seal this letter</button>
     <p class="small muted">Once sealed it stays closed until the day it opens. You can unseal it to edit if you need to.</p>
   </main></div>`;
@@ -730,13 +743,50 @@ async function renderLetter(arg) {
   };
   quick();
   let t;
-  const save = () => { clearTimeout(t); t = setTimeout(async () => { if (!l.body.trim()) return; await DB.put('entries', l); const sv = q('#saved'); if (sv) sv.textContent = 'Saved'; }, 600); };
+  let nVoice = (await DB.mediaFor(l.id)).filter(m => m.kind === 'voice').length;
+  const putNow = async () => { await DB.put('entries', l); const sv = q('#saved'); if (sv) sv.textContent = 'Saved'; };
+  const save = () => { clearTimeout(t); t = setTimeout(async () => { if (!l.body.trim() && !nVoice) return; await putNow(); }, 600); };
+  const redraw = async () => { nVoice = await drawLetterVoices(l, true); };
+  await redraw();
+  q('#lvoices').onclick = async (ev) => {
+    const b = ev.target.closest('[data-rm]'); if (!b) return;
+    if (!(await confirmSheet('Delete this voice note?', 'It will be removed from this letter. This can’t be undone.', 'Delete', true))) return;
+    await DB.del('media', b.dataset.rm); await redraw();
+    if (!l.body.trim() && !nVoice) { await DB.del('entries', l.id); const sv = q('#saved'); if (sv) sv.textContent = ''; }
+  };
+  let lrec = null;
+  q('#lrec').onclick = async () => {
+    const btn = q('#lrec');
+    if (lrec) { lrec.stop(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Voice notes aren’t supported in this browser.'); return; }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (_) { toast('dear; needs microphone permission to record. You can allow it in Settings.'); return; }
+    const type = pickAudioType();
+    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const chunks = [], started = Date.now();
+    rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+    const tick = () => { const s = Math.round((Date.now() - started) / 1000); btn.innerHTML = `${icon('stop', 18)} Stop · ${Math.floor(s / 60)}:${pad(s % 60)}`; };
+    const timer = setInterval(tick, 1000);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(x => x.stop()); clearInterval(timer); lrec = null;
+      btn.classList.remove('rec'); btn.innerHTML = `${icon('mic', 18)} Voice note`;
+      const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
+      if (!blob.size) { toast('Nothing was recorded. Please try again.'); return; }
+      await putNow();
+      await DB.put('media', { id: uid(), entryId: l.id, kind: 'voice', blob, mime: blob.type, seconds: Math.round((Date.now() - started) / 1000), speakerId: 'me', createdAt: new Date().toISOString() });
+      await redraw();
+    };
+    recStart(rec); lrec = rec; btn.classList.add('rec'); tick();
+  };
+  // Leaving mid-recording keeps what was said.
+  window.addEventListener('hashchange', () => { if (lrec) lrec.stop(); }, { once: true });
   q('#to').onchange = (e) => { l.toPersonId = e.target.value || null; l.toName = null; l.peopleIds = l.toPersonId ? [l.toPersonId] : []; q('#greet').textContent = `dear; ${letterTo(l)},`; quick(); save(); };
   q('#open').onchange = (e) => { l.openOn = e.target.value; save(); };
   q('#quick').onclick = (e) => { const c = e.target.closest('[data-d]'); if (c) { l.openOn = c.dataset.d; q('#open').value = l.openOn; save(); } };
   q('#body').oninput = (e) => { l.body = e.target.value; save(); };
   q('#seal').onclick = async () => {
-    if (!l.body.trim()) { toast('Write something first.'); return; }
+    if (!l.body.trim() && !nVoice) { toast('Write something or leave a voice note first.'); return; }
     if (!l.openOn || l.openOn <= today()) { toast('Choose a day in the future for it to open.'); return; }
     l.sealed = true; await DB.put('entries', l); await load();
     toast(`Sealed until ${fmtShort(l.openOn)}`); history.back();
@@ -1788,8 +1838,8 @@ async function renderSettings() {
     ${header('Settings & privacy', { back: 'Back', noGear: true })}
     <p class="lbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
-    <p class="lbl">Google Drive backup</p>
-    <div id="drivebox">${driveSettingsHtml()}</div>
+    ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
+    <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
@@ -1877,7 +1927,7 @@ async function renderSettings() {
     } catch (err) { toast('Export failed: ' + err.message); btn.disabled = false; btn.textContent = 'Export everything'; }
   };
   const redrive = () => { q('#drivebox').innerHTML = driveSettingsHtml(); bindDriveSettings(q('#drivebox'), redrive); };
-  bindDriveSettings(q('#drivebox'), redrive);
+  if (q('#drivebox')) bindDriveSettings(q('#drivebox'), redrive);
   q('#check').onclick = () => q('#chkfile').click();
   q('#chkfile').onchange = async (ev) => {
     const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
