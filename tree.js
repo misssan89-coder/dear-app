@@ -120,6 +120,57 @@ function treeSvg(L) {
   return { lines, nodes, labels };
 }
 
+// The whole tree as a picture, drawn straight onto a canvas so the app's own fonts come along.
+async function treeImage() {
+  const L = treeLayout(), { W, H } = TREE;
+  const pad = 60, top = 120, xs = L.all.map(n => n.x), ys = L.all.map(n => n.y);
+  const x0 = Math.min(...xs) - W / 2 - pad - 40, x1 = Math.max(...xs) + W / 2 + pad, y0 = Math.min(...ys) - H / 2 - top, y1 = Math.max(...ys) + H / 2 + pad + 30;
+  const w = x1 - x0, h = y1 - y0, k = Math.min(3, 8000 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.scale(k, k); g.translate(-x0, -y0);
+  try { await document.fonts.ready; } catch (_) {}
+  const ink = '#30312D', rice = '#F8F6F1', linen = '#E3DBCE', stone = '#A99B8F', muted = '#6F6A63';
+  g.fillStyle = rice; g.fillRect(x0, y0, w, h);
+  g.fillStyle = ink; g.textAlign = 'center'; g.font = "italic 44px 'Instrument Serif', Georgia, serif";
+  g.fillText(`The family of ${S.name || 'us'}`, (x0 + x1) / 2, y0 + 70);
+  g.font = "12px Inter, system-ui, sans-serif"; g.fillStyle = muted; g.fillText(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), (x0 + x1) / 2, y0 + 96);
+  const at = new Map(L.all.map(n => [n.id, n]));
+  g.strokeStyle = stone; g.lineWidth = 1.5;
+  for (const n of L.all) {
+    if (n.other) continue;
+    const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y); if (!ps.length) continue;
+    const same = ps.every(p => p.y === ps[0].y), from = same ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
+    for (const f of from) { const ya = f.y + H / 2 + (same && ps.length > 1 ? -H / 2 : 0), yb = n.y - H / 2, my = (ya + yb) / 2; g.beginPath(); g.moveTo(f.x, ya); g.lineTo(f.x, my); g.lineTo(n.x, my); g.lineTo(n.x, yb); g.stroke(); }
+    if (same && ps.length > 1) { const sx = ps.map(p => p.x).sort((a, b) => a - b); g.beginPath(); g.moveTo(sx[0] + W / 2, ps[0].y); g.lineTo(sx[sx.length - 1] - W / 2, ps[0].y); g.stroke(); }
+  }
+  const me = at.get('me');
+  g.setLineDash([3, 4]); g.strokeStyle = ink;
+  for (const id of L.partners) { const p = at.get(id); if (p && me && p.y === me.y) { const [a, b] = [me, p].sort((x, y) => x.x - y.x); g.beginPath(); g.moveTo(a.x + W / 2, a.y); g.lineTo(b.x - W / 2, b.y); g.stroke(); } }
+  g.setLineDash([]);
+  g.textAlign = 'left'; g.font = "11px Inter, system-ui, sans-serif"; g.fillStyle = muted;
+  const lx = Math.min(...xs) - W / 2;
+  for (const l of L.labels.filter(l => l.text === 'Friends & others')) g.fillText(l.text.toUpperCase().split('').join(String.fromCharCode(8202)), lx, l.y - H / 2 - 12);
+  const fit = (t, max, font) => { g.font = font; if (g.measureText(t).width <= max) return t; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
+  const rr = (x, y, ww, hh, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + ww, y, x + ww, y + hh, r); g.arcTo(x + ww, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + ww, y, r); g.closePath(); };
+  for (const n of L.all) {
+    const x = n.x - W / 2, y = n.y - H / 2;
+    rr(x, y, W, H, 14); g.fillStyle = n.me ? ink : '#FFFFFF'; g.fill(); g.strokeStyle = n.me ? ink : linen; g.lineWidth = 1; g.stroke();
+    g.beginPath(); g.arc(x + 28, y + H / 2, 17, 0, Math.PI * 2); g.fillStyle = n.me ? rice : (n.color || '#B5BDAC'); g.fill();
+    g.fillStyle = ink; g.textAlign = 'center'; g.font = "italic 19px 'Instrument Serif', Georgia, serif"; g.fillText(n.name[0] || '?', x + 28, y + H / 2 + 7);
+    g.textAlign = 'left'; g.fillStyle = n.me ? rice : ink;
+    const nf = "italic 18px 'Instrument Serif', Georgia, serif";
+    g.fillText(fit(n.name, W - 60, nf), x + 52, y + (n.relation && !n.me ? H / 2 - 1 : H / 2 + 6));
+    if (n.relation && !n.me) { const rf = "11px Inter, system-ui, sans-serif"; g.fillStyle = muted; g.fillText(fit(n.relation, W - 60, rf), x + 52, y + H / 2 + 15); }
+  }
+  g.textAlign = 'center'; g.fillStyle = stone; g.font = "13px Inter, system-ui, sans-serif"; g.fillText('dear;', (x0 + x1) / 2, y1 - 26);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+async function saveTreeImage() {
+  toast('Making the picture…');
+  const blob = await treeImage(); if (!blob) { toast('Couldn’t make the picture'); return; }
+  await shareOrDownload(blob, `dear family tree ${today()}.png`);
+}
+
 function drawTree(host) {
   const L = treeLayout();
   const { W, H } = TREE;
@@ -132,6 +183,7 @@ function drawTree(host) {
     </div>
     <div class="row" style="margin-top:10px"><label class="sr" for="tfind">Find someone in the tree</label><input id="tfind" class="search" type="search" placeholder="Find someone" autocomplete="off" style="margin:0"></div>
     <div class="chips" id="tfound" style="margin-top:8px"></div>
+    <button class="btn ghost block" id="tsave" style="margin-top:10px">Save the tree as a picture</button>
     <p class="small muted" style="margin:10px 0 0">Drag to move around, pinch or use + and − to zoom. Tap someone to open them. To put someone under the right branch, edit them and choose their parents.</p>`;
   const wrap = host.querySelector('#tw'), g = host.querySelector('#tg');
   let k = 1, tx = 0, ty = 0;
@@ -193,6 +245,7 @@ function drawTree(host) {
     if (b.dataset.z === 'me') centerOn(meNode, Math.max(k, 0.85), true);
   };
   const flash = (id) => { const el = g.querySelector(`[data-pid="${CSS.escape(id)}"]`); if (!el) return; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 1600); };
+  host.querySelector('#tsave').onclick = () => saveTreeImage();
   const found = host.querySelector('#tfound');
   host.querySelector('#tfind').oninput = (e) => {
     const q = e.target.value.trim().toLowerCase();

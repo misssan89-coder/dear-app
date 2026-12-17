@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.45';
+const VERSION = '0.4.46';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1789,7 +1789,7 @@ async function buildExport() {
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
 async function shareOrDownload(blob, fname) {
-  const file = new File([blob], fname, { type: 'application/zip' });
+  const file = new File([blob], fname, { type: blob.type || 'application/zip' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: fname }); return true; }
     catch (err) { if (err.name === 'AbortError') return false; }
