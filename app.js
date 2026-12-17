@@ -252,7 +252,8 @@ document.addEventListener('click', (e) => {
 
 function entryCard(e, opts = {}) {
   const books = (e.bookIds || []).map(bookById).filter(Boolean).map(b => b.name);
-  const title = e.title || (e.body || '').split('\n')[0].slice(0, 60) || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
+  const l1 = (e.body || '').split('\n')[0], cut = l1.length > 60 ? l1.slice(0, 60).replace(/\s+\S*$/, '') + '…' : l1;
+  const title = e.title || cut || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
   const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
   return `<button class="entry${e.kind === 'kids' ? ' kidentry' : ''}" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
@@ -447,8 +448,8 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'photos'}" data-go="#/journal/photos">Photos</button>
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
-    <div class="chips jmore" style="margin-top:12px"><button class="chip" data-go="#/mood">${icon('heart', 16)} Moods</button><button class="chip" data-go="#/private">${icon('lock', 16)} Private</button>${S.teen ? '' : `<button class="chip" data-go="#/plan/${planYear()}">${icon('cal', 16)} Plan</button><button class="chip" data-go="#/dates">${icon('cal', 16)} Dates</button>`}</div>
     <div id="jbody"></div>
+    <p class="lbl">More in Journal</p><div class="chips jmore"><button class="chip" data-go="#/mood">${icon('heart', 16)} Moods</button><button class="chip" data-go="#/private">${icon('lock', 16)} Private</button>${S.teen ? '' : `<button class="chip" data-go="#/plan/${planYear()}">${icon('cal', 16)} Plan</button><button class="chip" data-go="#/dates">${icon('cal', 16)} Dates</button>`}</div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
 }
