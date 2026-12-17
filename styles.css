@@ -489,3 +489,15 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .jmore .chip{flex:none;white-space:nowrap;padding:0 11px;gap:5px}
 .jmore .chip svg{flex:none}
 .saved{white-space:nowrap}
+/* Letters in books: laid out like a real letter */
+.letterpage{padding:6px 4px;text-align:left;font-family:var(--bt,'EB Garamond'),Georgia,serif}
+.letterpage .lt-date{text-align:right;font-style:italic;font-size:15px;color:var(--note-ink);margin:0 0 22px}
+.letterpage .lt-dear{font-family:var(--bh,'Instrument Serif'),serif;font-style:italic;font-size:22px;margin:0 0 14px}
+.letterpage .lt-p,.bookfont .letterpage .lt-p{text-indent:1.4em;margin:0 0 .6em;text-align:left;white-space:pre-wrap}
+.letterpage .lt-voice{font-size:12px;font-style:italic;color:var(--note-ink);margin:14px 0 0}
+.letterpage .lt-close{margin:22px 0 4px 45%;font-style:italic;font-size:17px}
+.letterpage .lt-sig{display:block;margin-left:45%;max-width:45%;max-height:70px}
+.letterpage .lt-name{margin:6px 0 0 45%;font-family:var(--bh,'Instrument Serif'),serif;font-style:italic;font-size:22px}
+.letterpage .lt-foot{text-align:center;font-size:11px;letter-spacing:.06em;color:var(--note-ink);margin:28px 0 0}
+.bookfont .letterpage .lt-p::first-letter,.bookfont .pchap+.pentry.pletter .letterpage .pbody.lt-p::first-letter{float:none;font-size:inherit;line-height:inherit;padding:0;font-family:inherit}
+.pletter{page-break-before:always;break-before:page}

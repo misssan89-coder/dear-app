@@ -286,6 +286,8 @@ async function renderPreview(id) {
   }
   if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
   for (const [k, e] of L.rest.entries()) pages.push(await entryPage(e, k === 0));
+  const lets = bookLetters(b);
+  if (lets.length) { pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">Letters</span></div>`); for (const l of lets) pages.push(await letterPageHTML(b, l, 'pv-body')); }
   const ending = bookEnding(b); if (ending) pages.push(`<div class="pv-cover pv-end">${ending}</div>`);
   let i = 0;
   $app.innerHTML = `<main class="screen full pvw">
