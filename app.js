@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.30';
+const VERSION = '0.4.31';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1140,7 +1140,7 @@ async function renderWriter(arg) {
     <div class="serif greet" id="greet">${esc(greet)}</div>
     <textarea class="title-in" id="title" rows="1" placeholder="Title (optional)" aria-label="Title">${esc(e.title)}</textarea>
     ${isNew && params.get('prompt') && PROMPTS.includes(params.get('prompt')) ? `<button class="link small" id="nextq" style="margin:0 0 6px">↻ Ask me another question</button>` : ''}
-    <textarea class="body-in" id="body" placeholder="Begin writing…" aria-label="Your memory">${esc(e.body)}</textarea>
+    <div class="flow" id="flow"></div>
     <div id="mediabox"></div>
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
@@ -1156,21 +1156,65 @@ async function renderWriter(arg) {
     ${isNew ? '' : '<div style="margin-top:36px"><button class="btn danger block" id="del">Delete this memory</button></div>'}
   </main></div>`;
   const q = (s) => $app.querySelector(s);
-  const body = q('#body');
-  const grow = () => { body.style.height = 'auto'; body.style.height = Math.max(body.scrollHeight, window.innerHeight * 0.38) + 'px'; };
-  grow();
-  if (isNew && !params.get('voice')) setTimeout(() => body.focus(), 50);
   const changed = () => { writer.dirty = true; q('#saved').textContent = ''; clearTimeout(writer.timer); writer.timer = setTimeout(flush, 700); };
   const ti = q('#title'), growT = () => { ti.style.height = 'auto'; ti.style.height = ti.scrollHeight + 'px'; };
   ti.oninput = (ev) => { if (ti.value.includes('\n')) ti.value = ti.value.replace(/\n/g, ' '); e.title = ti.value; growT(); changed(); };
-  ti.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); q('#body').focus(); } };
+  ti.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); q('#flow .body-in').focus(); } };
   requestAnimationFrame(growT);
   const nq = q('#nextq');
   nq && (nq.onclick = () => {
     const pool = PROMPTS.filter(x => x !== ti.value); const next = pool[Math.floor(Math.random() * pool.length)];
     ti.value = next; e.title = next; growT(); if (writer.saved || (e.body || '').trim()) changed();
   });
-  body.oninput = (ev) => { e.body = ev.target.value; grow(); changed(); };
+  // The writing and its photos as one page: the text is split into parts, with photos in between.
+  const flow = q('#flow');
+  const segs = () => [...flow.querySelectorAll('.body-in')];
+  const growSeg = (t, last) => { t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight, last ? 120 : 0) + 'px'; };
+  const nonEmpty = (txt) => txt.split('\n').filter(x => x.trim()).length;
+  writer.buildFlow = async () => {
+    const photos = writer.media.filter(m => m.kind === 'photo'), lines = (e.body || '').split('\n'), total = nonEmpty(e.body || '');
+    const at = new Map(), top = [], bottom = [];
+    for (const m of photos) {
+      const pl = photoPlace(e, m.id), n = pl.startsWith('p:') ? +pl.slice(2) : -1;
+      if (pl === 'top') top.push(m); else if (n >= 0 && n < total - 1) { if (!at.has(n)) at.set(n, []); at.get(n).push(m); } else bottom.push(m);
+    }
+    const gaps = [...at.keys()].sort((a, b) => a - b);
+    const parts = []; let cur = [], count = 0, gi = 0;
+    for (const ln of lines) { cur.push(ln); if (ln.trim()) { if (gi < gaps.length && count === gaps[gi]) { parts.push(cur.join('\n')); cur = []; gi++; } count++; } }
+    parts.push(cur.join('\n'));
+    const fig = (m) => `<figure class="inph" data-ph="${m.id}"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Remove photo">×</button><button class="mv" data-place="${m.id}" aria-label="Move photo">↕</button></figure>`;
+    flow.innerHTML = top.map(fig).join('') + parts.map((t, i) => `<textarea class="body-in" rows="1" data-seg="${i}" placeholder="${i === 0 ? 'Begin writing…' : ''}" aria-label="Your memory">${esc(t)}</textarea>${i < gaps.length ? at.get(gaps[i]).map(fig).join('') : ''}`).join('') + bottom.map(fig).join('');
+    const ts = segs(); ts.forEach((t, i) => growSeg(t, i === ts.length - 1));
+    for (const img of flow.querySelectorAll('img[data-media]')) { const m = writer.media.find(x => x.id === img.dataset.media); if (m) img.src = await mediaUrl(m); }
+  };
+  // Typing: join the parts back together and keep each photo after the same paragraph.
+  flow.oninput = (ev) => {
+    const t = ev.target.closest('.body-in'); if (!t) return;
+    const ts = segs(); growSeg(t, t === ts[ts.length - 1]);
+    e.body = ts.map(x => x.value).join('\n');
+    const places = { ...(e.photoPlaces || {}) }; let before = 0;
+    ts.forEach((x, i) => {
+      before += nonEmpty(x.value);
+      let el = x.nextElementSibling;
+      while (el && el.matches('figure')) { if (i < ts.length - 1) places[el.dataset.ph] = before ? `p:${before - 1}` : 'top'; el = el.nextElementSibling; }
+    });
+    e.photoPlaces = places; changed();
+  };
+  // Remember where the cursor was, so a new photo goes there.
+  const readCaret = (t) => {
+    const ts = segs(), i = ts.indexOf(t), pos = t.selectionEnd, atStart = pos === 0 || t.value[pos - 1] === '\n';
+    const le = atStart ? pos : t.value.indexOf('\n', pos), lineEnd = le < 0 ? t.value.length : le; // at the start of a line: before it; else after it
+    const upto = ts.slice(0, i).map(x => x.value).concat(t.value.slice(0, lineEnd)).join('\n');
+    return { before: nonEmpty(upto), atEnd: i === ts.length - 1 && !t.value.slice(lineEnd).trim() };
+  };
+  flow.addEventListener('focusout', (ev) => { const t = ev.target.closest('.body-in'); if (t) writer.caret = readCaret(t); });
+  writer.placeNew = (id) => {
+    const a = document.activeElement, c = a && a.matches && a.matches('#flow .body-in') ? readCaret(a) : writer.caret;
+    if (!c || c.atEnd) return; // no cursor, or at the very end: below the text
+    e.photoPlaces = { ...(e.photoPlaces || {}), [id]: c.before ? `p:${c.before - 1}` : 'top' };
+  };
+  writer.buildFlow();
+  if (isNew && !params.get('voice')) setTimeout(() => q('#flow .body-in').focus(), 50);
   q('#date').onchange = (ev) => { if (ev.target.value) { e.date = ev.target.value; q('#moodq').textContent = e.date === today() ? 'How did today feel?' : 'How did that day feel?'; changed(); } };
   const drawChaps = () => {
     const bs = e.bookIds.map(bookById).filter(b => b && b.chapters && b.chapters.length);
@@ -1187,9 +1231,9 @@ async function renderWriter(arg) {
   q('#addphoto').onchange = async (ev) => {
     for (const f of ev.target.files) {
       const m = { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() };
-      writer.media.push(m); await ensureSaved(); await DB.put('media', m);
+      writer.media.push(m); writer.placeNew(m.id); await ensureSaved(); await DB.put('media', m);
     }
-    ev.target.value = ''; drawMedia(); markSaved();
+    ev.target.value = ''; await saveEntry(e); drawMedia(); markSaved();
   };
   q('#recbtn').onclick = () => toggleRecording();
   q('#pagebtn') && (q('#pagebtn').onclick = async () => { await ensureSaved(); openScrapbook(e, async (page, blob) => {
@@ -1204,7 +1248,7 @@ async function renderWriter(arg) {
   q('#doodlebtn') && (q('#doodlebtn').onclick = () => openDoodle(async (blob) => {
     if (!writer) return;
     const m = { id: uid(), entryId: e.id, kind: 'photo', blob, mime: 'image/jpeg', name: 'Doodle', createdAt: new Date().toISOString() };
-    writer.media.push(m); await ensureSaved(); await DB.put('media', m); drawMedia(); markSaved(); toast('Doodle added');
+    writer.media.push(m); writer.placeNew(m.id); await ensureSaved(); await DB.put('media', m); await saveEntry(e); drawMedia(); markSaved(); toast('Doodle added');
   }));
   q('#del') && (q('#del').onclick = async () => {
     if (await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. This can’t be undone.', 'Delete', true)) {
@@ -1221,8 +1265,7 @@ function toggle(arr, id, chip) {
 async function drawMedia() {
   const box = $app.querySelector('#mediabox'); if (!box || !writer) return;
   const photos = writer.media.filter(m => m.kind === 'photo'), voices = writer.media.filter(m => m.kind === 'voice');
-  box.innerHTML = `${photos.length ? `<div class="media">${photos.map(m => `<div class="ph"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Delete photo">×</button><button class="pl" data-place="${m.id}">${esc(placeLabel(writer.e, m.id))}</button></div>`).join('')}</div>${photos.length ? '<p class="small muted" style="margin:-6px 0 8px">Tap a photo to see it bigger, × to delete it, or the label to choose where it goes in your writing.</p>' : ''}` : ''}
-    ${voices.map((m, i) => `<div class="voice"><div class="row" style="gap:6px">${icon('mic', 18)}<audio controls preload="metadata" data-audio="${m.id}"></audio><button class="iconbtn" data-rm="${m.id}" aria-label="Delete voice note ${i + 1}">×</button></div>
+  box.innerHTML = `    ${voices.map((m, i) => `<div class="voice"><div class="row" style="gap:6px">${icon('mic', 18)}<audio controls preload="metadata" data-audio="${m.id}"></audio><button class="iconbtn" data-rm="${m.id}" aria-label="Delete voice note ${i + 1}">×</button></div>
       <button class="spk" data-spk="${m.id}">Speaking: <b>${esc(m.speakerId ? speakerName(m.speakerId).replace(' (you)', '') : 'who?')}</b> <span aria-hidden="true">›</span></button></div>`).join('')}`;
   for (const m of writer.media) {
     const u = await mediaUrl(m);
@@ -1230,8 +1273,10 @@ async function drawMedia() {
     if (el.tagName === 'AUDIO') el.onerror = () => { if (el.closest('.voice') && !el.closest('.voice').querySelector('.vbroken')) el.closest('.voice').insertAdjacentHTML('beforeend', `<p class="small vbroken">${esc(BROKEN_MSG)}</p>`); };
     el.src = u;
   }
+  if (writer.buildFlow) await writer.buildFlow(); // photos sit inside the writing
   const removeOne = async (id) => { await DB.del('media', id); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
-  box.onclick = async (ev) => {
+  const flow = $app.querySelector('#flow');
+  box.onclick = flow.onclick = async (ev) => {
     const pl = ev.target.closest('[data-place]');
     if (pl) { placeSheet(writer.e, pl.dataset.place, async () => { await ensureSaved(); await saveEntry(writer.e); drawMedia(); markSaved(); }); return; }
     const v = ev.target.closest('[data-view]');
@@ -1240,7 +1285,7 @@ async function drawMedia() {
     if (sp) { const m = writer.media.find(x => x.id === sp.dataset.spk); speakerSheet(m, () => drawMedia()); return; }
     const b = ev.target.closest('[data-rm]'); if (!b) return;
     const isPhoto = (writer.media.find(m => m.id === b.dataset.rm) || {}).kind === 'photo';
-    if (!(await confirmSheet(isPhoto ? 'Delete this photo?' : 'Delete this voice note?', 'It will be removed from this memory and from this phone. This can’t be undone.', 'Delete', true))) return;
+    if (!(await confirmSheet(isPhoto ? 'Remove this photo?' : 'Delete this voice note?', 'It will be removed from this memory and from this phone. This can’t be undone.', 'Delete', true))) return;
     await removeOne(b.dataset.rm);
   };
 }
