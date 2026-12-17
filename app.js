@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.34';
+const VERSION = '0.4.35';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -79,6 +79,10 @@ function icon(name, size = 22) {
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
     question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.1-1.5 2.3M12 17h.01"/>',
     stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+    cal: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.5-7 10-7 10z"/>',
+    pen: '<path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
   }[name] || '';
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -231,11 +235,11 @@ function tabs(active) {
   if (S.childrenOn && !S.teen && children().length) t.push(['kids', 'Kids', 'mic']);
   return `<nav class="tabs" aria-label="Main">${t.map(([k, l, ic]) =>
     `<button data-go="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${icon(ic || k)}<span>${l}</span></button>`).join('')}</nav>
-    <button class="fab" data-go="#/write/new" aria-label="Write a new memory">${icon('plus', 26)}</button>`;
+    ${active === 'home' ? '' : `<button class="fab" data-go="#/write/new" aria-label="Write a new memory">${icon('plus', 26)}</button>`}`;
 }
 function header(title, opts = {}) {
   return `<div class="top">${opts.back ? `<button class="back" data-back>${icon('back')}<span>${esc(opts.back)}</span></button>` : `<span>${wordmark()}</span>`}
-    <span class="row" style="flex:none;gap:0">${opts.extra || ''}<button class="iconbtn" data-go="#/settings" aria-label="Settings">${icon('gear')}</button></span></div>
+    <span class="row" style="flex:none;gap:0">${opts.extra || ''}${opts.noGear ? '' : `<button class="iconbtn" data-go="#/settings" aria-label="Settings">${icon('gear')}</button>`}</span></div>
     ${title ? `<h1 style="margin:12px 0 4px">${H(title)}</h1>` : ''}`;
 }
 
@@ -288,14 +292,15 @@ function renderWelcome(step) {
       <div style="margin-top:32px"><button class="btn block" id="done">Take me home</button></div>
       <div style="text-align:center;margin-top:8px"><button class="link" id="skip">Skip for now</button></div>
     </main>`;
-    const names = [];
+    const names = [], kidSet = new Set();
     const draw = () => {
-      $app.querySelector('#names').innerHTML = names.length ? `<div class="chips" style="margin-top:12px">${names.map((n, i) => `<button class="chip" aria-pressed="true" data-i="${i}" aria-label="Remove ${esc(n)}"><span class="wm" style="font-size:11px">dear;</span> <span class="serif">${esc(n)}</span> ×</button>`).join('')}</div>` : '';
+      $app.querySelector('#names').innerHTML = names.length ? `<div style="margin-top:12px">${names.map((n, i) => `<div class="row" style="gap:10px;min-height:48px;border-bottom:1px solid var(--line)"><span style="flex:1"><span class="wm" style="font-size:11px">dear;</span> <span class="serif" style="font-size:20px">${esc(n)}</span></span><label class="row small" style="flex:none;gap:6px;cursor:pointer"><input type="checkbox" data-kid="${i}" ${kidSet.has(i) ? 'checked' : ''} style="width:20px;height:20px"> My child</label><button class="link" data-i="${i}" aria-label="Remove ${esc(n)}" style="flex:none">×</button></div>`).join('')}</div>` : '';
     };
     const add = () => { const v = $app.querySelector('#pname').value.trim(); if (v) { names.push(v); $app.querySelector('#pname').value = ''; draw(); } };
     $app.querySelector('#addp').onclick = add;
     $app.querySelector('#pname').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
-    $app.querySelector('#names').onclick = (e) => { const c = e.target.closest('[data-i]'); if (c) { names.splice(+c.dataset.i, 1); draw(); } };
+    $app.querySelector('#names').onclick = (e) => { const c = e.target.closest('[data-i]'); if (c) { const i = +c.dataset.i; names.splice(i, 1); const k = [...kidSet].filter(x => x !== i).map(x => x > i ? x - 1 : x); kidSet.clear(); k.forEach(x => kidSet.add(x)); draw(); } };
+    $app.querySelector('#names').onchange = (e) => { const c = e.target.closest('[data-kid]'); if (c) { c.checked ? kidSet.add(+c.dataset.kid) : kidSet.delete(+c.dataset.kid); } };
     const pickLook = async (k) => {
       S.coverStyle = k; await DB.setMeta('coverStyle', k);
       S.theme = k === 'dark' ? 'dark' : 'light'; applyTheme(S.theme); await DB.setMeta('theme', S.theme);
@@ -309,10 +314,11 @@ function renderWelcome(step) {
       if (make) {
         const extras = [...$app.querySelectorAll('#extras .chip[aria-pressed=true]')].map(c => c.dataset.n);
         if (extras.includes('me')) await addBook('me', { color: lookCovers()[0] });
-        for (const n of names) {
-          const p = { id: uid(), name: n, relation: '', birthday: '', color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
+        for (const [i, n] of names.entries()) {
+          const p = { id: uid(), name: n, relation: '', birthday: '', isChild: kidSet.has(i), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
           await DB.put('people', p); S.people.push(p);
-          await addBook(n, { personId: p.id });
+          const b = await addBook(n, { personId: p.id });
+          if (p.isChild && TEMPLATES['A child’s book']) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); }
         }
         for (const x of extras.filter(x => x !== 'me')) await addBook(x);
       }
@@ -360,7 +366,7 @@ function renderHome() {
     ${header('')}
     <div class="row homehi" style="align-items:flex-end;gap:10px;margin-bottom:18px"><span style="flex:1;min-width:0"><p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
     <h1 style="margin:2px 0 0">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1></span>${beaver(new Date().getHours() >= 19 ? 'rest' : bdays.length ? 'gift' : 'wave', 64)}</div>
-    ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen first.</b> ${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab stay in that browser, and the browser can clear them if you don’t visit for a while.<button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
+    ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen</b> so your memories are kept safe. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
     ${nudgesHtml()}
     ${yearCard()}
@@ -417,6 +423,7 @@ function renderHome() {
     for (const f of files) await DB.put('media', { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() });
     await load(); go('#/write/' + e.id);
   };
+  const ih = $app.querySelector('#installhow'); ih && (ih.onclick = () => { $app.querySelector('#installsteps').hidden = false; ih.remove(); });
   bindNudges($app);
   letterArrival();
   $app.querySelector('#qprompt').onclick = () => {
@@ -440,8 +447,7 @@ function renderJournal(arg) {
       <button aria-pressed="${v === 'photos'}" data-go="#/journal/photos">Photos</button>
       <button aria-pressed="${v === 'voice'}" data-go="#/journal/voice">Voice</button>
     </div>
-    <div class="row" style="margin-top:10px;gap:8px;align-items:stretch"><button class="card" data-go="#/mood" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center"><span>Moods &amp; goals</span><span class="muted small">Only you see these</span></button><button class="card" data-go="#/private" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🔒 Private</span><span class="muted small">Opens with a password</span></button></div>
-    ${S.teen ? '' : `<div class="row" style="margin-top:8px;gap:8px;align-items:stretch"><button class="card" data-go="#/plan/${planYear()}" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>🗓 Your ${planYear()} plan</span><span class="muted small">Goals, one word, a note for next December</span></button><button class="card" data-go="#/dates" style="text-align:left;min-height:52px;display:flex;flex-direction:column;justify-content:center;margin-top:0"><span>📅 Dates to remember</span><span class="muted small">Birthdays, anniversaries, firsts</span></button></div>`}
+    <div class="chips jmore" style="margin-top:12px"><button class="chip" data-go="#/mood">${icon('heart', 16)} Moods</button><button class="chip" data-go="#/private">${icon('lock', 16)} Private</button>${S.teen ? '' : `<button class="chip" data-go="#/plan/${planYear()}">${icon('cal', 16)} Plan</button><button class="chip" data-go="#/dates">${icon('cal', 16)} Dates</button>`}</div>
     <div id="jbody"></div>
   </main>${tabs('journal')}`;
   if (v === 'calendar') drawCalendar(); else if (v === 'photos') drawPhotos(); else if (v === 'voice') drawVoices(); else drawEntries();
@@ -849,7 +855,7 @@ async function renderKids(arg) {
       <div style="margin-top:28px">${beaver('voice', 80)}</div><h1 style="margin:8px 0 24px">${H('Whose turn is it?')}</h1>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">${kids.map(p => { const n = theirs(p.id).length; return `<div class="kidtile"><button class="card" style="width:100%;min-height:170px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px" data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="width:72px;height:72px;border-radius:36px;font-size:36px;background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif" style="font-size:24px">${esc(p.name)}</span><span class="small muted">${n ? n + ' recording' + (n === 1 ? '' : 's') : 'No recordings yet'}</span></button>
         <button class="kspeak" data-speak="${p.id}" aria-label="Listen to ${esc(p.name)}" ${n ? '' : 'disabled'}>${speakerIcon(false)}</button></div>`; }).join('')}</div>
-    <button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">🖍 Drawings &amp; photos</button>
+    ${kids.length ? '' : `<p class="muted" style="margin:0 0 14px">Nobody here yet. A grown-up can tick “This is my child” on a person in People.</p>`}<button class="btn ghost block" data-go="#/kids/_art" style="margin-top:18px">${icon('pen', 18)} Drawings &amp; photos</button>
     </main>`;
     bindExit();
     const refresh = () => $app.querySelectorAll('[data-speak]').forEach(b => { const on = VP.id && theirs(b.dataset.speak).some(m => m.id === VP.id) && VP.audio && !VP.audio.paused; b.innerHTML = speakerIcon(on); b.classList.toggle('on', !!on); });
@@ -1133,7 +1139,7 @@ async function renderWriter(arg) {
   const firstBook = bookById((e.bookIds || [])[0]);
   const greet = firstBook ? `dear; ${firstBook.name},` : 'dear; me,';
   $app.innerHTML = `<div class="writer"><main class="screen">
-    <div class="top"><button class="back" id="done">${icon('back')}<span>Done</span></button><span class="row" style="flex:none;gap:4px"><span class="saved" id="saved" aria-live="polite">${writer.saved ? 'Saved' : ''}</span><button class="iconbtn" id="fav" aria-pressed="${!!e.fav}" aria-label="Favourite" style="font-size:22px">${e.fav ? '★' : '☆'}</button></span></div>
+    <div class="top"><button class="back" id="done">${icon('back')}<span>Save</span></button><span class="row" style="flex:none;gap:4px"><span class="saved" id="saved" aria-live="polite">${writer.saved ? 'Saved ✓' : ''}</span><button class="iconbtn" id="fav" aria-pressed="${!!e.fav}" aria-label="Favourite" style="font-size:22px">${e.fav ? '★' : '☆'}</button></span></div>
     ${e.kind === 'kids' && e.author ? `<p class="small muted" style="margin:0">Answered by ${esc(personById(e.author)?.name || 'a child')} in Kids mode</p>` : ''}
     <div class="wmeta"><label>Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
     <div class="serif greet" id="greet">${esc(greet)}</div>
@@ -1152,7 +1158,7 @@ async function renderWriter(arg) {
     <div class="section"><p class="lbl" style="margin-top:8px" id="moodq">${e.date === today() ? 'How did today feel?' : 'How did that day feel?'}</p>
       <div class="mood" role="group" aria-labelledby="moodq">${MOODS.map(m => `<button data-m="${m}" aria-pressed="${e.mood === m}">${m}</button>`).join('')}</div>
       <p class="small muted" style="margin:6px 0 0">Optional. Only you can see it, and it stays out of books.</p></div>
-    <div style="margin-top:28px"><button class="btn ghost block" id="sendm">Send this memory</button></div>
+    <div style="margin-top:20px;text-align:center"><button class="link small" id="sendm" style="font-size:14px">Send a copy to someone…</button></div>
     ${isNew ? '' : '<div style="margin-top:12px"><button class="btn danger block" id="del">Delete this memory</button></div>'}
   </main></div>`;
   const q = (s) => $app.querySelector(s);
@@ -1316,7 +1322,7 @@ async function toggleRecording() {
   tick(); writer.recTick = setInterval(tick, 1000);
 }
 async function ensureSaved() { if (writer && !writer.saved) { await saveEntry(writer.e); writer.saved = true; } }
-function markSaved() { const s = $app.querySelector('#saved'); if (s) s.textContent = 'Saved'; }
+function markSaved() { const s = $app.querySelector('#saved'); if (s) s.textContent = 'Saved ✓'; }
 async function flush() {
   if (!writer || !writer.dirty) return;
   const e = writer.e; e._mediaCount = writer.media.length;
@@ -1774,7 +1780,7 @@ async function renderSettings() {
   const media = await DB.all('media');
   const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
   $app.innerHTML = `<main class="screen">
-    ${header('Settings & privacy', { back: 'Back' })}
+    ${header('Settings & privacy', { back: 'Back', noGear: true })}
     <p class="lbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
     <p class="lbl">Your data</p>
