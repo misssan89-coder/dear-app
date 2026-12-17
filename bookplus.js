@@ -251,9 +251,7 @@ async function renderPreview(id) {
   const shown = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) }));
   if (shown.length) pages.push(`<h2 class="pv-h">Contents</h2>${shown.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}`);
   const entryPage = async (e, first) => {
-    const imgs = [];
-    for (const m of (await DB.mediaFor(e.id)).filter(m => m.kind === 'photo')) imgs.push(`<img src="${await mediaUrl(m)}" alt="">`);
-    return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${imgs.length ? `<div class="pv-imgs">${imgs.slice(0, 2).join('')}</div>` : ''}<div class="pv-body${first ? ' dropcap' : ''}">${esc(e.body)}</div>${imgs.length > 2 ? `<p class="small muted">+ ${imgs.length - 2} more photo${imgs.length === 3 ? '' : 's'}</p>` : ''}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
+    return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${await placedHTML(e, await DB.mediaFor(e.id), 'pv-body', 'pv-imgs', first)}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
   };
   for (const c of shown) {
     pages.push(`<div class="pv-chap"><span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);

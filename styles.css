@@ -82,7 +82,7 @@ h3{font-size:17px}
 .wmeta input[type=date]{border:0;background:var(--note);border-radius:8px;padding:6px 8px;font-size:13px;min-height:36px}
 .title-in{width:100%;border:0;outline:0;font-size:22px;padding:10px 0 4px;background:none;resize:none;overflow:hidden;line-height:1.3;font-family:inherit;color:inherit;display:block}
 .title-in::placeholder,.body-in::placeholder{color:var(--hint)}
-.body-in{width:100%;border:0;outline:0;resize:none;font-size:17px;line-height:1.7;min-height:38vh;background:none;padding:0}
+.body-in{width:100%;border:0;outline:0;resize:none;font-size:17px;line-height:1.7;background:none;padding:0;display:block;overflow:hidden}
 .greet{font-size:24px;margin-top:8px}
 .media{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
 .media .ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--linen)}
@@ -440,3 +440,40 @@ html[data-theme=dark] .lookbooks i{box-shadow:inset 0 0 0 1px rgba(248,246,241,.
 .dstick button img{width:34px;height:28px}
 .dstick button[aria-pressed=true]{border-color:var(--ink);background:var(--note)}
 html[data-theme=dark] .dstick button{background:#2A2B28}
+
+/* scrapbook pages */
+.scrap{position:fixed;inset:0;z-index:25;background:var(--rice);display:flex;flex-direction:column;padding:calc(var(--safe-top) + 8px) 16px calc(var(--safe-bottom) + 10px);overflow:auto}
+.sstage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:6px 0}
+.spage{position:relative;container-type:inline-size;width:min(100%,calc((100dvh - 240px) * .75));aspect-ratio:3/4;border-radius:6px;box-shadow:0 2px 14px rgba(48,49,45,.18);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.sitem{position:absolute;cursor:grab}
+.sitem img{display:block;width:100%;height:auto;pointer-events:none}
+.sitem img.sphoto{background:#fff;padding:4%;box-shadow:0 3px 10px rgba(0,0,0,.18);box-sizing:content-box;margin:-4%}
+.sitem.on{outline:1.5px dashed #3F6FB5;outline-offset:6px}
+.stext{white-space:pre-wrap;line-height:1.25;overflow-wrap:break-word}
+.semoji{line-height:1;text-align:center}
+.sh{position:absolute;width:30px;height:30px;border-radius:50%;background:#3F6FB5;color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:16px;padding:0;line-height:1;z-index:2;touch-action:none}
+.sdel{top:-21px;left:-21px}
+.sgrab{bottom:-21px;right:-21px}
+.sempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16%;color:var(--hint);font-size:14px;margin:0}
+.ssel{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;min-height:44px;align-items:center}
+.ssel .chip{min-height:36px;font-size:13px}
+.sadd{display:flex;justify-content:space-around;max-width:520px;width:100%;margin:4px auto 0}
+.sadd button,.sadd label{display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;font-size:20px;color:var(--ink);min-width:56px;min-height:52px;cursor:pointer;justify-content:center}
+.sadd span{font-size:12px}
+.doodle.clear .dstage{background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/24px 24px}
+
+/* photos placed in the text */
+.media .ph .pl{position:absolute;left:4px;right:4px;bottom:4px;border:0;border-radius:8px;background:rgba(48,49,45,.72);color:#F8F6F1;font-size:10.5px;line-height:1.2;padding:4px 2px;min-height:22px}
+.pv-body+.pv-body,.pbody+.pbody{margin-top:.7em}
+.pv-imgs{margin:12px 0}
+.pv-imgs img.fullpage,.pimgs img.fullpage{max-height:none;object-fit:contain;grid-column:1/-1}
+.pimgs{margin:10px 0}
+.pimgs img:only-child,.pv-imgs img:only-child{grid-column:1/-1;max-height:none}
+
+/* photos inside the writing */
+.inph{position:relative;margin:10px 0 14px;border-radius:12px;overflow:hidden;background:var(--linen)}
+.inph .phopen{display:block;border:0;padding:0;width:100%;background:none}
+.inph img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain;background:var(--linen)}
+.inph .x,.inph .mv{position:absolute;top:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(48,49,45,.72);color:#F8F6F1;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+.inph .x{right:8px}
+.inph .mv{right:52px;font-size:17px}
