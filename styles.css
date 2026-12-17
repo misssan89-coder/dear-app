@@ -27,7 +27,7 @@ h3{font-size:17px}
 .small{font-size:13px}
 .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--note-ink);font-weight:500;margin:28px 0 10px}
 
-.screen{padding:calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 96px);max-width:560px;margin:0 auto}
+.screen{padding:calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 160px);max-width:560px;margin:0 auto}
 .screen.full{padding-bottom:calc(var(--safe-bottom) + 32px)}
 .top{display:flex;align-items:center;justify-content:space-between;min-height:48px;gap:12px}
 .top .wm{font-size:15px}
@@ -484,3 +484,8 @@ html[data-theme=dark] .dstick button{background:#2A2B28}
 .endps{font-size:26px;margin:0}
 .endsig{width:62%;max-width:300px;height:auto}
 html[data-theme=dark] .sheet #sigc{filter:none}
+
+.jmore{gap:6px}
+.jmore .chip{flex:none;white-space:nowrap;padding:0 11px;gap:5px}
+.jmore .chip svg{flex:none}
+.saved{white-space:nowrap}
