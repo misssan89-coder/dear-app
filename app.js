@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.37';
+const VERSION = '0.4.41';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1148,13 +1148,17 @@ async function renderPrint(id) {
   };
   let html = '';
   const shownCh = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) })); // empty chapters are left out of the printed book
+  const ownP = b.personId && personById(b.personId); if (hasPassages(ownP)) html += `<section class="pabout">${personPassages(ownP, 'pbody')}</section>`;
   if (shownCh.length) html += `<section class="ptoc"><h2>Contents</h2>${shownCh.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}</section>`;
   for (const ch of shownCh) {
     html += `<h2 class="pchap"><span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`;
+    const ab = ch.personId && personById(ch.personId); if (hasPassages(ab)) html += personPassages(ab, 'pbody');
     for (const e of ch.entries) html += await article(e);
   }
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
   for (const e of L.rest) html += await article(e);
+  const lets = bookLetters(b);
+  if (lets.length) { html += `<h2 class="pchap">Letters</h2>`; for (const l of lets) html += `<article class="pentry pletter">${await letterPageHTML(b, l, 'pbody')}</article>`; }
   $app.innerHTML = `<div class="noprint screen full" style="padding-bottom:0">${header('', { back: 'Book' })}<div style="text-align:center">${beaver('gift', 80)}</div><div class="note">Tap <b>Save as PDF</b>, then choose Print. On iPhone, pinch out on the preview and use Share → Save to Files. On Android, choose “Save as PDF” as the printer.</div><button class="btn block" id="pr" style="margin:12px 0">Save as PDF</button></div>
     <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}${bookEnding(b) ? `<section class="pend">${bookEnding(b)}</section>` : ''}</div>`;
   // Page numbers and the book's title in the page margins (shown where the browser supports it: Chrome and Android; iPhone leaves them out).
@@ -1207,9 +1211,11 @@ async function renderWriter(arg) {
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
       ${S.teen ? `<button type="button" id="doodlebtn">✏︎ Doodle</button><button type="button" id="pagebtn">📒 ${e.page ? 'Edit page' : 'Scrapbook page'}</button>` : ''}
     </div>
-    <div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}</div></div>
+    ${(() => { const bchip = (b) => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`;
+      const main = S.books.filter(b => !b.personId || (e.bookIds || []).includes(b.id)), more = S.books.filter(b => !main.includes(b));
+      return `<div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${main.map(bchip).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}${more.length ? `<button class="chip" id="morebooks">+ ${more.length} more</button><span id="morewrap" hidden>${more.map(bchip).join('')}</span>` : ''}</div></div>`; })()}
     <div id="chaps"></div>
-    ${S.people.length ? `<div class="section"><p class="lbl" style="margin-top:8px">Who was there</p><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>` : ''}
+    ${S.people.length ? `<details class="section whodd" id="whodd"><summary><span class="lbl" style="margin:0">Who was there</span><span class="whosel small muted" id="whosel"></span><span class="whocar" aria-hidden="true">▾</span></summary><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></details>` : ''}
     <div class="section"><p class="lbl" style="margin-top:8px" id="moodq">${e.date === today() ? 'How did today feel?' : 'How did that day feel?'}</p>
       <div class="mood" role="group" aria-labelledby="moodq">${MOODS.map(m => `<button data-m="${m}" aria-pressed="${e.mood === m}">${m}</button>`).join('')}</div>
       <p class="small muted" style="margin:6px 0 0">Optional. Only you can see it, and it stays out of books.</p></div>
@@ -1285,8 +1291,11 @@ async function renderWriter(arg) {
   drawChaps();
   q('#chaps').onchange = (ev) => { const sel = ev.target.closest('[data-cb]'); if (!sel) return; e.chapters[sel.dataset.cb] = sel.value || undefined; changed(); };
   q('#fav').onclick = () => { e.fav = !e.fav; q('#fav').textContent = e.fav ? '★' : '☆'; q('#fav').setAttribute('aria-pressed', e.fav); changed(); };
+  q('#morebooks') && (q('#morebooks').onclick = () => { q('#morewrap').hidden = false; q('#morebooks').remove(); });
   q('#books') && (q('#books').onclick = (ev) => { const c = ev.target.closest('[data-b]'); if (!c) return; toggle(e.bookIds, c.dataset.b, c); drawChaps(); const fb = bookById(e.bookIds[0]); q('#greet').textContent = fb ? `dear; ${fb.name},` : 'dear; me,'; changed(); });
-  q('#ppl') && (q('#ppl').onclick = (ev) => { const c = ev.target.closest('[data-p]'); if (!c) return; toggle(e.peopleIds, c.dataset.p, c); changed(); });
+  const whoSel = () => { const el = q('#whosel'); if (!el) return; const n = S.people.filter(p => (e.peopleIds || []).includes(p.id)).map(p => p.name); el.textContent = n.length ? n.join(', ') : 'Add people'; };
+  whoSel();
+  q('#ppl') && (q('#ppl').onclick = (ev) => { const c = ev.target.closest('[data-p]'); if (!c) return; toggle(e.peopleIds, c.dataset.p, c); whoSel(); changed(); });
   $app.querySelector('.mood').onclick = (ev) => { const b = ev.target.closest('[data-m]'); if (!b) return; e.mood = e.mood === b.dataset.m ? null : b.dataset.m; $app.querySelectorAll('.mood button').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === e.mood)); changed(); };
   q('#done').onclick = async () => { await closeWriter(); history.length > 1 ? history.back() : go('#/home'); };
   q('#addphoto').onchange = async (ev) => {
@@ -1416,9 +1425,10 @@ function renderBooks() {
     ${header('Your books')}
     <div class="row bookshi" style="gap:10px;align-items:center"><p class="muted" style="flex:1">One memory can sit in several books. Change it once and it changes everywhere.</p>${beaver('read', 56)}</div>
     <div class="shelf" style="margin-top:16px">
-      ${S.books.map(b => { return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${coverInk(b.color)}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}${b.handedOverAt ? ' · handed over' : ''}</span></button>`; }).join('')}
+      ${S.books.filter(b => !b.personId).map(b => { return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${coverInk(b.color)}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}${b.handedOverAt ? ' · handed over' : ''}</span></button>`; }).join('')}
       <button class="cover add" id="addbook">+ New book</button>
     </div>
+    ${(() => { const pbs = S.books.filter(b => b.personId); return pbs.length ? `<details class="pbooks"><summary><span>People’s own books</span><span class="small muted">${pbs.length}</span><span class="whocar" aria-hidden="true">▾</span></summary>${pbs.map(b => `<button class="pbrow" data-go="#/book/${b.id}"><span class="pbdot" style="background:${b.color}"></span><span class="serif" style="flex:1">${esc(b.name)}</span><span class="small muted">${counts[b.id] || 0}</span></button>`).join('')}</details>` : ''; })()}
     ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
     ${newBookIdeasHtml()}
     ${bookIdeas()}
@@ -1523,6 +1533,9 @@ function renderBook(id) {
 
 // ---------- people ----------
 const GROUPS = [
+  ['Parents-in-law', /(mother|father|mum|mom|dad|parent)s?[- ]?in[- ]?law/i],
+  ['Brothers & sisters-in-law', /(brother|sister|sibling)s?[- ]?in[- ]?law/i],
+  ['Children-in-law', /(son|daughter|child)s?[- ]?in[- ]?law/i],
   ['Grandparents', /grand(ma|pa|mother|father|mum|dad|parent)|nan|granny|grandad/i],
   ['Parents', /^(mum|mom|mother|dad|father|parent|step)/i],
   ['Partner', /partner|husband|wife|spouse|boyfriend|girlfriend|fianc/i],
@@ -1532,7 +1545,7 @@ const GROUPS = [
 ];
 function groupOf(p) {
   if (/grandson|granddaughter|grandchild/i.test(p.relation || '')) return 'Grandchildren';
-  if (p.isChild) return 'Children';
+  if (p.isChild && !/in[- ]?law/i.test(p.relation || '')) return 'Children';
   for (const [g, re] of GROUPS) if (re.test(p.relation || '')) return g;
   return 'Friends & others';
 }
@@ -1616,15 +1629,19 @@ function personSheet(p) {
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
     ${babyFields(p)}
+    ${p ? '' : `<p class="small muted" style="margin:14px 0 4px">Their pages (optional). These stay under their name in People, and go into a book only when you add them to one.</p>`}
+    <label class="field"><span id="pablab">Who they are</span><textarea id="pabout" rows="3" placeholder="What they’re like, what they do, what makes them them…">${esc(p && p.about || '')}</textarea></label>
+    <div id="pmore"><label class="field"><span>How I feel about them</span><textarea id="pfeel" rows="3" placeholder="What they mean to you…">${esc(p && p.feel || '')}</textarea></label>
+    <label class="field"><span>Their story</span><textarea id="pstory" rows="3" placeholder="Where they grew up, what they’ve lived through…">${esc(p && p.story || '')}</textarea></label></div>
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
-    ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them their own book</span></label>'}
+    ${p ? '' : '<label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" style="flex:none;width:22px;height:22px"><span>Give them their own book now</span></label><p class="small muted" style="margin:0">You can always make one later, or add them to any book as a chapter.</p>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
-    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; };
+    const baby = el.querySelector('#baby'), showBaby = () => { baby.hidden = !ch.checked; el.querySelector('#pmore').hidden = ch.checked; el.querySelector('#pablab').textContent = ch.checked ? 'Their page' : 'Who they are'; };
     rel.oninput = () => { if (/\b(son|daughter)\b/i.test(rel.value)) ch.checked = true; showBaby(); };
     ch.onchange = showBaby; showBaby(); bindBabyFields(el);
     const parents = new Set((p && p.parentIds) || []);
@@ -1633,7 +1650,7 @@ function personSheet(p) {
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents];
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       await DB.put('people', rec);
       if (!p && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
@@ -1651,6 +1668,17 @@ function personSheet(p) {
     });
   });
 }
+function passageSheet(p, key) {
+  const lab = p.isChild ? `${p.name}’s page` : PASSAGES.find(([k]) => k === key)[1];
+  sheet(`<h2>${H(lab)}</h2><p class="small muted" style="margin:0 0 8px">About ${esc(p.name)}. A blank line starts a new paragraph.</p>
+    <textarea id="pt" class="search" style="min-height:220px;border-radius:14px;padding:12px 14px;margin:0;font-size:17px;line-height:1.5">${esc(p[key] || '')}</textarea>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`,
+  (el, close) => {
+    el.querySelector('[data-x]').onclick = close;
+    setTimeout(() => el.querySelector('#pt').focus(), 50);
+    el.querySelector('[data-ok]').onclick = async () => { p[key] = el.querySelector('#pt').value.trim(); await DB.put('people', p); close(); await load(); route(); };
+  });
+}
 async function renderPerson(id) {
   const p = personById(id); if (!p) return go('#/people');
   const ids = new Set(S.entries.map(e => e.id));
@@ -1664,18 +1692,28 @@ async function renderPerson(id) {
     ${header('', { back: 'People', extra: '<button class="link" id="edit">Edit</button>' })}
     <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
       <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', p.birthday ? 'born ' + fmtShort(p.birthday) : ''].filter(Boolean).map(esc).join(' · ')}</span></span></div>
-    <div class="row" style="margin:18px 0"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button>${pb ? `<button class="btn ghost" data-go="#/book/${pb.id}">Their book</button>` : ''}</div>
+    <div class="row" style="margin:18px 0 6px"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button></div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
     ${birthCard(p)}
-    <div class="chips" style="margin-bottom:8px"><button class="chip" id="aschap">Add ${esc(p.name)} to a book as a chapter</button></div>
+    <p class="lbl">${esc(p.name)}’s pages</p>
+    ${p.isChild ? ((p.about || '').trim()
+      ? `<div class="card aboutcard"><p class="serif" style="font-size:19px;line-height:1.45;margin:0;white-space:pre-wrap">${esc(p.about)}</p><button class="link small" data-pass="about" style="font-size:13px;margin-top:6px">Edit</button></div>`
+      : `<button class="card passadd" data-pass="about"><span>+ Write ${esc(p.name)}’s page</span></button>`) : PASSAGES.map(([k, lab]) => (p[k] || '').trim()
+      ? `<div class="card aboutcard"><div class="row"><span class="small muted" style="flex:1">${lab}</span><button class="link small" data-pass="${k}">Edit</button></div><p class="serif" style="font-size:19px;line-height:1.45;margin:4px 0 0;white-space:pre-wrap">${esc(p[k])}</p></div>`
+      : `<button class="card passadd" data-pass="${k}"><span>+ ${lab}</span></button>`).join('')}
     ${voices.length ? `<p class="lbl">${esc(p.name)}’s voice</p><button class="card" id="hear" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center;min-height:60px"><span class="vplay" aria-hidden="true">${playIcon(false)}</span><span style="flex:1"><span style="display:block">Listen to ${esc(p.name)}</span><span class="small muted">${voices.length} voice note${voices.length === 1 ? '' : 's'} where ${esc(p.name)} is speaking</span></span><span aria-hidden="true">→</span></button>` : ''}
     ${letters.length ? `<p class="lbl">Letters to ${esc(p.name)}</p>${letters.map(letterCard).join('')}` : ''}
-    <p class="lbl">Memories</p>
-    ${list.map(entryCard).join('') || `<div class="empty"><span class="serif">No memories yet.</span>Tick ${esc(p.name)} under “Who was there” when you write.</div>`}
+    <p class="lbl">Memories with ${esc(p.name)}</p>
+    ${list.map(entryCard).join('') || `<div class="empty"><span class="serif">No memories yet.</span>Tap “Write about ${esc(p.name)}”, or pick them under “Who was there” when you write.</div>`}
+    <p class="lbl">Put ${esc(p.name)} in a book</p>
+    <p class="small muted" style="margin:0 0 8px">Everything here stays under ${esc(p.name)}’s name until you choose. Their pages and memories go in with them.</p>
+    <div class="chips"><button class="chip" id="aschap">Add as a chapter in a book</button>${pb ? `<button class="chip" data-go="#/book/${pb.id}">Open their own book</button>` : `<button class="chip" id="mkbook">Make them a book of their own</button>`}</div>
   </main>${tabs('people')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => personSheet(p);
+  $app.querySelectorAll('[data-pass]').forEach(x => x.onclick = () => passageSheet(p, x.dataset.pass));
+  const mk = $app.querySelector('#mkbook'); mk && (mk.onclick = async () => { const b = await addBook(p.name, { personId: p.id }); if (p.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } await load(); go('#/book/' + b.id); });
   const bc = $app.querySelector('#birthedit'); bc && (bc.onclick = () => personSheet(p));
   const h = $app.querySelector('#hand'); h && (h.onclick = () => handOver(p));
   $app.querySelector('#aschap').onclick = () => personToBookSheet(p);

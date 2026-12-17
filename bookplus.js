@@ -275,6 +275,7 @@ async function renderPreview(id) {
   const L = bookLayout(b), list = L.all;
   const pages = [];
   pages.push(`<div class="pv-cover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:40px;line-height:1.1">${esc(b.name)}</div><p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `<br>${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</div>`);
+  const own = b.personId && personById(b.personId); if (hasPassages(own)) pages.push(personPassages(own, 'pv-body'));
   const shown = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) }));
   if (shown.length) pages.push(`<h2 class="pv-h">Contents</h2>${shown.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}`);
   const entryPage = async (e, first) => {
@@ -282,10 +283,13 @@ async function renderPreview(id) {
   };
   for (const c of shown) {
     pages.push(`<div class="pv-chap"><span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
+    const ab = c.personId && personById(c.personId); if (hasPassages(ab)) pages.push(personPassages(ab, 'pv-body'));
     for (const [k, e] of c.entries.entries()) pages.push(await entryPage(e, k === 0));
   }
   if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
   for (const [k, e] of L.rest.entries()) pages.push(await entryPage(e, k === 0));
+  const lets = bookLetters(b);
+  if (lets.length) { pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">Letters</span></div>`); for (const l of lets) pages.push(await letterPageHTML(b, l, 'pv-body')); }
   const ending = bookEnding(b); if (ending) pages.push(`<div class="pv-cover pv-end">${ending}</div>`);
   let i = 0;
   $app.innerHTML = `<main class="screen full pvw">

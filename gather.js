@@ -287,3 +287,33 @@ function chaptersSheet(book) {
     draw();
   });
 }
+
+// Letters that have been opened go into a book of their own: a letter to someone joins their book,
+// a letter to future me joins the "future me" book (or "me" if there isn't one). Sealed letters stay out until their day.
+function bookLetters(b) {
+  const fm = S.books.find(x => !x.personId && x.name === 'future me') || S.books.find(x => !x.personId && x.name === 'me');
+  return (S.letters || []).filter(l => l.sealed && isOpen(l) && (l.toPersonId ? b.personId === l.toPersonId : fm && fm.id === b.id))
+    .sort((a, c) => (a.openOn || a.date).localeCompare(c.openOn || c.date));
+}
+// A letter set out like a real one: date at the top right, "Dear …," the letter, a sign-off and a signature.
+async function letterPageHTML(b, l, bodyCls) {
+  const voices = (await DB.mediaFor(l.id)).filter(m => m.kind === 'voice').length;
+  const to = l.toPersonId ? (personById(l.toPersonId)?.name || 'you') : 'future me';
+  const paras = (l.body || '').split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+  const sig = b.signature ? `<img class="lt-sig" src="${b.signature}" alt="Signature">` : `<p class="lt-name">${esc(S.name || '')}</p>`;
+  return `<div class="letterpage">
+    <p class="lt-date">${fmtLong(l.date)}</p>
+    <p class="lt-dear">Dear ${esc(to)},</p>
+    ${paras.map(p => `<p class="${bodyCls} lt-p">${esc(p)}</p>`).join('')}
+    ${voices ? `<p class="lt-voice">A voice note ${voices > 1 ? `(${voices})` : ''} came with this letter. You can listen in dear;.</p>` : ''}
+    <p class="lt-close">With love,</p>${sig}
+    <p class="lt-foot">Sealed ${fmtShort(l.date)} · opened ${fmtShort((l.readAt || l.openOn).slice(0, 10))}</p>
+  </div>`;
+}
+
+// The few words written about a person, set as an opening passage: on its own page in their book, or at the start of their chapter.
+const PASSAGES = [['about', 'Who they are'], ['feel', 'How I feel about them'], ['story', 'Their story']];
+const passKeys = (p) => p && p.isChild ? [['about', '']] : PASSAGES;
+const hasPassages = (p) => !!(p && passKeys(p).some(([k]) => (p[k] || '').trim()));
+const personPassages = (p, cls) => hasPassages(p) ? `<div class="aboutpage">${passKeys(p).filter(([k]) => (p[k] || '').trim()).map(([k, lab]) => `${lab ? `<p class="ab-h">${lab}</p>` : ''}${p[k].split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}`).join('')}</div>` : '';
+const aboutHTML = (text, cls) => `<div class="aboutpage">${text.split(/\n\s*\n/).map(x => x.trim()).filter(Boolean).map(x => `<p class="${cls} ab-p">${esc(x)}</p>`).join('')}</div>`;
