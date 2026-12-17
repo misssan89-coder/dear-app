@@ -1116,7 +1116,7 @@ async function renderWriter(arg) {
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
-      <button type="button" id="doodlebtn">✏︎ Doodle</button>
+      ${S.teen ? '<button type="button" id="doodlebtn">✏︎ Doodle</button>' : ''}
     </div>
     <div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}</div></div>
     <div id="chaps"></div>
@@ -1163,11 +1163,11 @@ async function renderWriter(arg) {
     ev.target.value = ''; drawMedia(); markSaved();
   };
   q('#recbtn').onclick = () => toggleRecording();
-  q('#doodlebtn').onclick = () => openDoodle(async (blob) => {
+  q('#doodlebtn') && (q('#doodlebtn').onclick = () => openDoodle(async (blob) => {
     if (!writer) return;
     const m = { id: uid(), entryId: e.id, kind: 'photo', blob, mime: 'image/jpeg', name: 'Doodle', createdAt: new Date().toISOString() };
     writer.media.push(m); await ensureSaved(); await DB.put('media', m); drawMedia(); markSaved(); toast('Doodle added');
-  });
+  }));
   q('#del') && (q('#del').onclick = async () => {
     if (await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. This can’t be undone.', 'Delete', true)) {
       await deleteEntry(e.id); writer = null; await load(); toast('Memory deleted'); go('#/home');
