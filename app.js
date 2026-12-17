@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.46';
+const VERSION = '0.4.48';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -139,6 +139,14 @@ async function mediaUrl(m) {
   if (!urls.has(m.id)) urls.set(m.id, URL.createObjectURL(m.blob));
   return urls.get(m.id);
 }
+// A child's age on a day, short: "8m" under two, then "2y".
+function ageShort(birthday, onDate) {
+  if (!birthday || !onDate) return '';
+  const b = parseYmd(birthday), d = parseYmd(onDate);
+  let m = (d.getFullYear() - b.getFullYear()) * 12 + d.getMonth() - b.getMonth(); if (d.getDate() < b.getDate()) m--;
+  if (m < 0) return '';
+  return m < 24 ? m + 'm' : Math.floor(m / 12) + 'y';
+}
 function ageOn(birthday, onDate) {
   if (!birthday) return null;
   const b = parseYmd(birthday), d = onDate ? parseYmd(onDate) : new Date();
@@ -258,7 +266,7 @@ function entryCard(e, opts = {}) {
   const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
   return `<button class="entry${e.kind === 'kids' ? ' kidentry' : ''}" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
-    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ` · <b class="kidtag">Kids · ${esc((personById(e.author) || {}).name || 'a child')}</b>` : ''}</span>`}
+    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ` · <b class="kidtag">Kids · ${esc((personById(e.author) || {}).name || 'a child')}${(() => { const k = personById(e.author), a = k && ageShort(k.birthday, e.date); return a ? ' · ' + a : ''; })()}</b>` : ''}</span>`}
     <span class="t">${e.fav ? '★ ' : ''}${esc(title)}</span>${ex ? `<span class="ex">${esc(ex)}</span>` : ''}</span></button>`;
 }
 async function hydrateThumbs(root = $app) {
@@ -596,7 +604,7 @@ function renderReview(y) {
   const moods = {}; MOODS.forEach(m => moods[m] = 0); es.forEach(e => e.mood && moods[e.mood]++);
   const moodTotal = Object.values(moods).reduce((a, b) => a + b, 0);
   const ppl = S.people.map(p => ({ p, n: es.filter(e => (e.peopleIds || []).includes(p.id)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 6);
-  const favs = es.filter(e => e.fav);
+  const favs = es.filter(e => e.fav && inYearBook(e));
   $app.innerHTML = `<main class="screen">
     ${header(`Your ${y} in review`, { back: 'Back' })}
     <div class="card dark" style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:12px">
