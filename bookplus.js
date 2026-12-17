@@ -44,9 +44,11 @@ async function takeOut(book, entryId, chapterName) {
 }
 
 // ---------- a whole year as one book ----------
+// A year book holds writing and pictures. A memory that is only a voice note (a Kids question with a recorded answer, say) is left out, because on paper it would be a question with no answer.
+const inYearBook = (e) => !!((e.body || '').trim() || e._photo || e.page);
 function entryYears() {
   const c = {};
-  for (const e of S.entries) { const y = (e.date || '').slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }
+  for (const e of S.entries.filter(inYearBook)) { const y = (e.date || '').slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }
   return Object.entries(c).sort((a, b) => b[0].localeCompare(a[0]));
 }
 function yearBookSheet(year) {
@@ -65,7 +67,7 @@ function yearBookSheet(year) {
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Make the book</button></div>`, (el, close) => {
     const nameIn = el.querySelector('#yn');
     const sum = () => {
-      const list = S.entries.filter(e => e.date.startsWith(y));
+      const list = S.entries.filter(e => e.date.startsWith(y) && inYearBook(e));
       const chs = yearChapters(list, by);
       const existing = S.books.find(b => b.name === nameIn.value.trim() && !b.personId);
       el.querySelector('#ysum').textContent = `${list.length} memor${list.length === 1 ? 'y' : 'ies'}${chs.length ? ` in ${chs.length} chapter${chs.length === 1 ? '' : 's'}` : ''}.${existing ? ' You already have this book, so they’ll be added to it.' : ''}`;
@@ -78,7 +80,7 @@ function yearBookSheet(year) {
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const name = nameIn.value.trim() || y;
-      const list = S.entries.filter(e => e.date.startsWith(y));
+      const list = S.entries.filter(e => e.date.startsWith(y) && inYearBook(e));
       const book = S.books.find(b => b.name === name && !b.personId) || await addBook(name);
       const chs = yearChapters(list, by);
       for (const c of chs) if (!(book.chapters || []).includes(c)) { book.chapters = book.chapters || []; book.chapters.push(c); }

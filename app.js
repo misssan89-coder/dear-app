@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.47';
+const VERSION = '0.4.48';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -604,7 +604,7 @@ function renderReview(y) {
   const moods = {}; MOODS.forEach(m => moods[m] = 0); es.forEach(e => e.mood && moods[e.mood]++);
   const moodTotal = Object.values(moods).reduce((a, b) => a + b, 0);
   const ppl = S.people.map(p => ({ p, n: es.filter(e => (e.peopleIds || []).includes(p.id)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 6);
-  const favs = es.filter(e => e.fav);
+  const favs = es.filter(e => e.fav && inYearBook(e));
   $app.innerHTML = `<main class="screen">
     ${header(`Your ${y} in review`, { back: 'Back' })}
     <div class="card dark" style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:12px">
