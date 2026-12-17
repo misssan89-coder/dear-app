@@ -8,24 +8,24 @@
 
 :root{
   --rice:#F8F6F1;--white:#FFFFFF;--ink:#30312D;--linen:#E3DBCE;--stone:#A99B8F;--sage:#B5BDAC;--mist:#A8B6C2;--silver:#C0C4C7;
-  --muted:#66625B;--hint:#8C877F;--note:#EEEAE2;--note-ink:#4E4B45;
+  --muted:#57534C;--hint:#7A756D;--note:#EEEAE2;--note-ink:#4E4B45;
   --safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--rice);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--rice);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:15.5px;line-height:1.5;-webkit-text-size-adjust:100%}
 body{min-height:100vh;min-height:100dvh}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer}
 .serif,.it{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;letter-spacing:.01em}
 h1,h2,h3{font-weight:400;letter-spacing:-.01em;margin:0}
-h1{font-size:28px;font-weight:300;line-height:1.15}
+h1{font-size:28px;font-weight:400;line-height:1.15}
 h2{font-size:22px;line-height:1.2}
 h3{font-size:17px}
 .it{font-size:1.12em;line-height:0}
-.wm{font-weight:300;letter-spacing:.28em;white-space:nowrap}
+.wm{font-weight:400;letter-spacing:.28em;white-space:nowrap}
 .muted{color:var(--muted)}
 .small{font-size:13px}
-.lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:28px 0 10px}
+.lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--note-ink);font-weight:500;margin:28px 0 10px}
 
 .screen{padding:calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 96px);max-width:560px;margin:0 auto}
 .screen.full{padding-bottom:calc(var(--safe-bottom) + 32px)}
@@ -392,3 +392,21 @@ body[data-kids] .screen.full{padding-bottom:96px}
 @keyframes arrive{from{opacity:0}to{opacity:1}}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
 @media (prefers-reduced-motion:reduce){.arrival,.envelope{animation:none}}
+
+/* Dark mode (Settings → Look). Book covers keep their own colours. */
+html[data-theme=dark]{color-scheme:dark;--rice:#1D1E1B;--white:#272825;--ink:#ECE8E0;--linen:#3A3B37;--note:#2C2D29;--note-ink:#D6D1C7;--muted:#B3AEA5;--hint:#8F8A82}
+html[data-theme=dark] .tabs{background:rgba(29,30,27,.94)}
+html[data-theme=dark] .actionbar{background:linear-gradient(rgba(29,30,27,0),var(--rice) 30%)}
+html[data-theme=dark] .dark{background:#272825;color:#ECE8E0;border-color:#4A4B46}
+html[data-theme=dark] .dark .muted{color:#B3AEA5}
+html[data-theme=dark] .beaver{filter:invert(1) brightness(1.5)}
+html[data-theme=dark] .fab{box-shadow:0 6px 18px rgba(0,0,0,.5)}
+html[data-theme=dark] .btn.danger{color:#E3A497;border-color:#6E4038}
+html[data-theme=dark] .entry.kidentry{background:#2C3528;border-color:#46533E}
+html[data-theme=dark] .kidtag{color:#B5C4A6}
+html[data-theme=dark] .seg button[aria-pressed=true]{background:#3A3B37}
+@media print{html[data-theme=dark]{--rice:#F8F6F1;--white:#FFFFFF;--ink:#30312D;--linen:#E3DBCE;--note:#EEEAE2;--note-ink:#4E4B45;--muted:#57534C;--hint:#7A756D}html[data-theme=dark] .beaver{filter:none}}
+html[data-theme=dark] .av,html[data-theme=dark] .kidnames .av{color:#30312D}
+html[data-theme=dark] .kidcard,html[data-theme=dark] .kidnames button,html[data-theme=dark] .arrival{color:#F8F6F1}
+html[data-theme=dark] .kidmic{background:#F8F6F1}
+html[data-theme=dark] .tree{background-image:radial-gradient(circle,rgba(236,232,224,.12) 1px,transparent 1.2px)}

@@ -2,8 +2,18 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.25';
-const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D'];
+const VERSION = '0.4.26';
+const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
+const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
+const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
+const coverInk = (c) => DARK_COVERS.includes(c) ? '#F8F6F1' : '#30312D';
+function applyTheme(t) {
+  const dark = t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = dark ? '#1D1E1B' : '#F8F6F1';
+  try { localStorage.setItem('dear-theme', t); } catch (e) {}
+}
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if ((S.theme || 'light') === 'auto') applyTheme('auto'); });
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 const PROMPTS = [
   'What made you smile today?',
@@ -151,7 +161,7 @@ async function load() {
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
-  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null);
+  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme);
   S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
@@ -168,7 +178,7 @@ async function deleteEntry(id) {
 }
 
 async function addBook(name, opts = {}) {
-  const b = { id: uid(), name, color: opts.color || COVER_COLOURS[S.books.length % COVER_COLOURS.length], personId: opts.personId || null, createdAt: new Date().toISOString(), order: S.books.length };
+  const b = { id: uid(), name, color: opts.color || COVER_COLOURS[S.books.length % LIGHT_COVERS], personId: opts.personId || null, createdAt: new Date().toISOString(), order: S.books.length };
   await DB.put('books', b); S.books.push(b); return b;
 }
 
@@ -1235,7 +1245,7 @@ function renderBooks() {
     ${header('Your books')}
     <div class="row bookshi" style="gap:10px;align-items:center"><p class="muted" style="flex:1">One memory can sit in several books. Change it once and it changes everywhere.</p>${beaver('read', 56)}</div>
     <div class="shelf" style="margin-top:16px">
-      ${S.books.map(b => { const dark = b.color === '#30312D'; return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${dark ? '#F8F6F1' : '#30312D'}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}${b.handedOverAt ? ' · handed over' : ''}</span></button>`; }).join('')}
+      ${S.books.map(b => { return `<button class="cover" data-go="#/book/${b.id}" style="background-color:${b.color};color:${coverInk(b.color)}"><span><span class="wm">dear;</span><span class="serif" style="display:block">${esc(b.name)}</span></span><span class="n">${counts[b.id] || 0} memor${counts[b.id] === 1 ? 'y' : 'ies'}${b.handedOverAt ? ' · handed over' : ''}</span></button>`; }).join('')}
       <button class="cover add" id="addbook">+ New book</button>
     </div>
     ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
@@ -1258,7 +1268,7 @@ function bookSheet(book, preset) {
   sheet(`<h2>${H(book ? 'Edit book' : 'A new book')}</h2>
     <label class="field"><span>dear; …</span><input id="bn" value="${esc(book ? book.name : '')}" placeholder="e.g. Freddie, us, our roots"></label>
     <p class="small muted" style="margin:0 0 6px">Cover</p>
-    <div class="chips" id="cc">${COVER_COLOURS.map(c => `<button class="chip" data-c="${c}" aria-label="Cover colour" aria-pressed="${(book ? book.color : COVER_COLOURS[0]) === c}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>
+    <div id="cc">${[['Light', COVER_COLOURS.slice(0, 5)], ['Dark', COVER_COLOURS.slice(5)]].map(([t, cs]) => `<p class="small muted" style="margin:6px 0 4px">${t}</p><div class="chips">${cs.map(c => `<button class="chip" data-c="${c}" aria-label="${t} cover colour" aria-pressed="${(book ? book.color : COVER_COLOURS[0]) === c}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>`).join('')}</div>
     <p class="small muted" style="margin:16px 0 6px">Chapters (optional)${book && book.chapterLinks && Object.keys(book.chapterLinks).length ? ' · chapters named after a person fill themselves' : ''}</p>
     ${book ? '' : `<div class="chips" id="tpl" style="margin-bottom:8px">${Object.keys(TEMPLATES).map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}
     <textarea id="chs" class="search" style="min-height:120px;border-radius:14px;padding:10px 14px;margin:0" placeholder="One chapter per line" aria-label="Chapters, one per line">${esc((book && book.chapters || []).join('\n'))}</textarea>
@@ -1527,7 +1537,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'theme' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
@@ -1668,6 +1678,11 @@ async function renderSettings() {
       <label class="list-row"><span>Children features<br><span class="small muted">Kids mode, sealed letters and handover</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
     </div>
+    <p class="lbl">Look</p>
+    <div class="card">
+      <p style="margin:0 0 8px">Dark mode<br><span class="small muted">Easier on the eyes at night. Your book colours stay the same.</span></p>
+      <div class="seg" role="group" aria-label="Dark mode" id="themeSeg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match phone']].map(([v, l]) => `<button aria-pressed="${(S.theme || 'light') === v}" data-t="${v}">${l}</button>`).join('')}</div>
+    </div>
     <p class="lbl">Passwords</p>
     <div class="card">
       <button class="list-row" id="pvpw" style="width:100%;border:0;background:none;text-align:left"><span>${S.hasVault ? 'Change the Private password' : 'Set up a Private password'}<br><span class="small muted">${S.hasVault ? 'For Journal → 🔒 Private. You need the current password.' : 'Journal → 🔒 Private opens only with a password you choose.'}</span></span><span>→</span></button>
@@ -1696,6 +1711,7 @@ async function renderSettings() {
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
+  q('#themeSeg').onclick = async (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; applyTheme(S.theme); await DB.setMeta('theme', S.theme); q('#themeSeg').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === S.theme)); };
   q('#nudgeOn').onchange = async (e) => { S.nudgesOn = e.target.checked; await DB.setMeta('nudgesOn', S.nudgesOn); toast(S.nudgesOn ? 'Nudges on' : 'Nudges off'); };
   q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
   q('#dayone').onclick = () => q('#dofile').click();
