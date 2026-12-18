@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.5.2';
+const VERSION = '0.5.3';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1373,7 +1373,7 @@ async function renderWriter(arg) {
       const main = S.books.filter(b => !b.personId || (e.bookIds || []).includes(b.id)), more = S.books.filter(b => !main.includes(b));
       return `<div class="section"><p class="lbl" style="margin-top:8px">Keep it in</p><div class="chips" id="books">${main.map(bchip).join('') || '<span class="muted small">No books yet. Make one in Books.</span>'}${more.length ? `<button class="chip" id="morebooks">+ ${more.length} more</button><span id="morewrap" hidden>${more.map(bchip).join('')}</span>` : ''}</div></div>`; })()}
     <div id="chaps"></div>
-    ${S.people.length ? `<details class="section whodd" id="whodd"${S.people.length <= PICK_MAX ? ' open' : ''}><summary><span class="lbl" style="margin:0">Who was there</span><span class="whosel small muted" id="whosel"></span><span class="whocar" aria-hidden="true">▾</span></summary><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></details>` : ''}
+    ${S.people.length ? `<details class="section whodd" id="whodd"><summary><span class="lbl" style="margin:0">Who was there</span><span class="whosel small muted" id="whosel"></span><span class="whocar" aria-hidden="true">▾</span></summary><div class="chips" id="ppl">${S.people.map(p => `<button class="chip" data-p="${p.id}" aria-pressed="${(e.peopleIds || []).includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></details>` : ''}
     <div class="section"><p class="lbl" style="margin-top:8px" id="moodq">${e.date === today() ? 'How did today feel?' : 'How did that day feel?'}</p>
       <div class="mood" role="group" aria-labelledby="moodq">${MOODS.map(m => `<button data-m="${m}" aria-pressed="${e.mood === m}">${m}</button>`).join('')}</div>
       <p class="small muted" style="margin:6px 0 0">Optional. Only you can see it, and it stays out of books.</p></div>
@@ -1863,14 +1863,14 @@ function personSheet(p) {
     <div id="pmore"><label class="field"><span>How I feel about them</span><textarea id="pfeel" rows="3" placeholder="What they mean to you…">${esc(p && p.feel || '')}</textarea></label>
     <label class="field"><span>Their story</span><textarea id="pstory" rows="3" placeholder="Where they grew up, what they’ve lived through…">${esc(p && p.story || '')}</textarea></label></div>
     ${S.people.length > 12 ? '<input id="pfam" class="search" type="search" placeholder="Find a name below" autocomplete="off" style="margin:14px 0 0">' : ''}
-    ${pickList('Their mum or dad', `<div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>`, S.people.length + (p ? 0 : 1))}
+    ${pickList('Their mum or dad', `<div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>`, Infinity)}
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
-    ${pickList('Their children', `<div class="chips" id="pkids">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-kid="${x.id}" aria-pressed="${!!(p && (x.parentIds || []).includes(p.id))}">${esc(x.name)}</button>`).join('')}</div>`, S.people.length - (p ? 1 : 0))}
+    ${pickList('Their children', `<div class="chips" id="pkids">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-kid="${x.id}" aria-pressed="${!!(p && (x.parentIds || []).includes(p.id))}">${esc(x.name)}</button>`).join('')}</div>`, Infinity)}
     <p class="small muted" style="margin:6px 0 0">Handy for grandparents: tick your mum or dad here.</p>
-    ${pickList('Married to', `<div class="chips" id="pspouse">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-sp="${x.id}" aria-pressed="${!!(p && p.spouseId === x.id)}">${esc(x.name)}</button>`).join('')}</div>`, S.people.length - (p ? 1 : 0), { single: true })}
+    ${pickList('Married to', `<div class="chips" id="pspouse">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-sp="${x.id}" aria-pressed="${!!(p && p.spouseId === x.id)}">${esc(x.name)}</button>`).join('')}</div>`, Infinity, { single: true })}
     <p class="small muted" style="margin:6px 0 0">They stand side by side on the family tree, and their children hang from both.</p>
     <div id="pdivwrap"${p && p.spouseId ? '' : ' hidden'}><button class="link small" id="pdiv" style="margin-top:8px">They divorced or separated</button></div>
-    ${pickList('Was married before to', `<div class="chips" id="pex">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-ex="${x.id}" aria-pressed="${!!(p && (p.exSpouseIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>`, S.people.length - (p ? 1 : 0))}
+    ${pickList('Was married before to', `<div class="chips" id="pex">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-ex="${x.id}" aria-pressed="${!!(p && (p.exSpouseIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>`, Infinity)}
     <p class="small muted" style="margin:6px 0 0">For anyone married more than once. They show on the other side with a faint line, and each child stays with their own mum and dad.</p>
     ${p ? '' : '<div id="pbookwrap"><label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them a childhood book</span></label><p class="small muted" style="margin:0">For Kids mode, and to hand over to them one day.</p></div>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
