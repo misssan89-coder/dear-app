@@ -582,3 +582,30 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .storage .sbar i{display:block;height:100%}
 .srow{display:flex;align-items:center;gap:10px;min-height:34px;font-size:14.5px}
 .sdot{width:10px;height:10px;border-radius:5px;flex:none}
+
+/* Home: one quiet line under the writing */
+.quiet{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--linen);border-bottom:1px solid var(--linen);padding:14px 2px;margin:18px 0 6px;color:inherit}
+.quiet .serif{font-size:19px;line-height:1.3}
+.homeextra{margin-top:14px}
+
+/* Welcome: a page from a finished book */
+.samplepage{width:min(78vw,300px);aspect-ratio:1/1.35;background:#fff;border:1px solid var(--linen);border-radius:3px;box-shadow:0 14px 34px rgba(48,49,45,.16);padding:22px 20px;text-align:left;transform:rotate(-1.5deg);display:flex;flex-direction:column;color:#30312D}
+.samplepage h3{font-family:'EB Garamond',serif;font-weight:400;font-size:21px;margin:2px 0 8px}
+.samplepage .pv-body{font-size:13.5px;line-height:1.5;margin:0;flex:1}
+.samplepage .pv-run{margin:0 0 12px}
+.samplepage .pv-folio{margin-top:0}
+
+/* Question sets */
+.qsets{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qset{display:flex;flex-direction:column;gap:4px;text-align:left;margin:0;padding:14px;min-height:96px}
+
+/* Read mode: a book, full screen */
+body:has(.readmode) .tabs,body:has(.readmode) .fab{display:none}
+.readmode{min-height:100dvh;background:#E9E5DD;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 6px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+[data-theme=dark] .readmode{background:#1A1B19}
+.readmode.rheritage{background:#D8CDB6}
+.readmode .rtop{display:flex;align-items:center;justify-content:space-between;color:var(--muted);min-height:44px}
+.readmode .pv-stage{flex:1;align-items:center}
+.readmode .pv-page{max-width:520px;max-height:calc(100dvh - 130px);border-radius:2px;padding:32px 28px}
+.readmode .pv-edit{display:none}
+.readmode .rnav{display:flex;justify-content:space-between;max-width:520px;width:100%;margin:6px auto 0}

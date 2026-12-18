@@ -136,7 +136,7 @@ async function openScrapbook(entry, onDone) {
   };
 
   q('#aText').onclick = () => editText(null);
-  q('#aPhoto').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await addMedia(f, 'photo', 0.55); };
+  q('#aPhoto').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await addMedia(await shrinkPhoto(f), 'photo', 0.55); };
   q('#aDoodle').onclick = () => openDoodle((b) => addMedia(b, 'doodle', 0.8), { transparent: true });
   q('#aSticker').onclick = async () => {
     const s = await askSheet(`<h2 style="margin:0 0 12px">${H('Stickers')}</h2><div class="dstick" style="max-height:50vh" id="sst">${DOODLE_STICKERS.map(x => `<button data-s="${x}" aria-label="Sticker ${x}">${x}</button>`).join('')}${DOODLE_BEAVERS.map(b => `<button data-s="beaver:${b}" aria-label="Beaver sticker"><img src="img/beaver-${b}.svg" alt=""></button>`).join('')}</div>

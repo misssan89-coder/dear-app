@@ -1,6 +1,24 @@
 // dear; — the photo album: look at photos full size, and delete the ones you don't want.
 'use strict';
 
+// Book quality: new photos are kept at 2560 px on the long side (sharp on a printed page, about a fifth of the space).
+// Settings → Data and storage → "Keep original photos" turns this off (meta keepOriginals). Photos already saved are never changed.
+const BOOK_PX = 2560;
+async function shrinkPhoto(f) {
+  try {
+    if (!f || S.keepOriginals || !/^image\/(jpeg|png|webp|heic|heif)/i.test(f.type || 'image/jpeg') || f.size < 600 * 1024) return f;
+    const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => null);
+    if (!bmp) return f;
+    const k = Math.min(1, BOOK_PX / Math.max(bmp.width, bmp.height));
+    if (k === 1 && f.size < 1.5 * 1048576) { bmp.close && bmp.close(); return f; }
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+    const out = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.86));
+    if (!out || out.size >= f.size) return f;
+    return new File([out], (f.name || 'photo').replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch (_) { return f; }
+}
+
 let albumPick = null; // a Set of photo ids while choosing photos to delete
 
 // Moves photos or voice notes to Recently deleted (trash.js). A memory left with nothing in it at all goes with them, and comes back with them.
