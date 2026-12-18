@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.52';
+const VERSION = '0.4.53';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -175,7 +175,7 @@ async function load() {
   S.books = books.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
   S.people = people.sort((a, b) => a.name.localeCompare(b.name));
   S.name = await DB.getMeta('name', '');
-  S.lastExport = await DB.getMeta('lastExport', null); S.exportSnooze = await DB.getMeta('exportSnooze', null);
+  S.lastExport = await DB.getMeta('lastExport', null); S.exportSnooze = await DB.getMeta('exportSnooze', null); S.keepOriginals = await DB.getMeta('keepOriginals', false);
   S.driveOn = await DB.getMeta('driveOn', false); S.driveLast = await DB.getMeta('driveLast', null);
   S.onboarded = await DB.getMeta('onboarded', false);
   S.goals = await DB.getMeta('goals', []);
@@ -437,7 +437,7 @@ function renderHome() {
     const files = [...ev.target.files]; if (!files.length) return;
     const e = newEntry();
     await saveEntry(e);
-    for (const f of files) await DB.put('media', { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() });
+    for (const f0 of files) { const f = await shrinkPhoto(f0); await DB.put('media', { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() }); }
     await load(); go('#/write/' + e.id);
   };
   const ih = $app.querySelector('#installhow'); ih && (ih.onclick = () => { $app.querySelector('#installsteps').hidden = false; ih.remove(); });
@@ -1065,7 +1065,7 @@ async function renderKids(arg) {
       area.querySelector('#psave').disabled = false; area.querySelector('#pagain').hidden = false;
     };
     area.querySelector('#pagain').onclick = () => inp.click();
-    area.querySelector('#psave').onclick = () => { if (!file) return; const nm = area.querySelector('#pname').value.trim(); saveKid('', new Blob([file], { type: file.type || 'image/jpeg' }), 'photo', 0, nm || 'A photo'); };
+    area.querySelector('#psave').onclick = async () => { if (!file) return; const nm = area.querySelector('#pname').value.trim(); const f = await shrinkPhoto(file); saveKid('', new Blob([f], { type: f.type || 'image/jpeg' }), 'photo', 0, nm || 'A photo'); };
   };
   const typeUI = () => {
     area.innerHTML = `<textarea id="kt" class="search" style="min-height:160px;border-radius:16px;padding:14px;font-size:20px" aria-label="Your answer"></textarea><button class="btn block" id="ksave">Save</button>`;
@@ -1312,7 +1312,8 @@ async function renderWriter(arg) {
   $app.querySelector('.mood').onclick = (ev) => { const b = ev.target.closest('[data-m]'); if (!b) return; e.mood = e.mood === b.dataset.m ? null : b.dataset.m; $app.querySelectorAll('.mood button').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === e.mood)); changed(); };
   q('#done').onclick = async () => { await closeWriter(); history.length > 1 ? history.back() : go('#/home'); };
   q('#addphoto').onchange = async (ev) => {
-    for (const f of ev.target.files) {
+    for (const f0 of [...ev.target.files]) {
+      const f = await shrinkPhoto(f0);
       const m = { id: uid(), entryId: e.id, kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() };
       writer.media.push(m); writer.placeNew(m.id); await ensureSaved(); await DB.put('media', m);
     }
@@ -1773,7 +1774,7 @@ async function renderPerson(id) {
   };
   drawPF();
   $app.querySelector('#pfphoto').onchange = async (ev) => {
-    for (const f of ev.target.files) await DB.put('media', { id: uid(), entryId: personFileKey(p.id), kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() });
+    for (const f0 of [...ev.target.files]) { const f = await shrinkPhoto(f0); await DB.put('media', { id: uid(), entryId: personFileKey(p.id), kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() }); }
     ev.target.value = ''; drawPF();
   };
   const mk = $app.querySelector('#mkbook'); mk && (mk.onclick = async () => { const b = await addBook(p.name, { personId: p.id }); if (p.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } await load(); go('#/book/' + b.id); });
@@ -1969,6 +1970,7 @@ async function renderSettings(arg) {
     <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
     <p class="lbl">Data and storage</p>
     ${await storageCard(media, est)}
+    <div class="card" style="margin-top:10px"><label class="list-row" style="border:0"><span>Keep original photos<br><span class="small muted">${S.keepOriginals ? 'New photos are saved at full size. They take about five times the space.' : 'Off: new photos are saved at book quality, sharp on a printed page and about a fifth of the size.'}</span></span><input type="checkbox" id="keepor" ${S.keepOriginals ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label></div>
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
@@ -2022,6 +2024,7 @@ async function renderSettings(arg) {
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>`;
   const q = (s) => $app.querySelector(s);
+  q('#keepor').onchange = async (ev) => { S.keepOriginals = ev.target.checked; await DB.setMeta('keepOriginals', S.keepOriginals); renderSettings(); };
   if (arg === 'export') { const x = q('#export'); x.scrollIntoView({ block: 'center' }); x.classList.add('glow'); }
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
