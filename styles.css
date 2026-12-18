@@ -637,3 +637,10 @@ body:has(.readmode) .tabs,body:has(.readmode) .fab{display:none}
 .tl-t{display:flex;flex-direction:column;gap:1px;text-align:left;background:none;border:0;padding:4px 0 12px;font:inherit;color:inherit;min-height:44px}
 button.tl-t{cursor:pointer}
 .tlines path.couple.ex{stroke-dasharray:1 5;opacity:.5}
+/* Tap-to-open lists open as a real dropdown menu: one name per row, a tick on the ones picked, scrolls when long (San, 18 Dec). */
+.whodd > .chips{display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;max-height:264px;overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--linen);border-radius:14px;background:var(--white);margin-top:6px}
+.whodd > .chips .chip{width:100%;min-height:44px;border:0;border-bottom:1px solid var(--linen);border-radius:0;background:transparent;color:inherit;justify-content:space-between;text-align:left;padding:0 14px;font-size:15px;flex:none}
+.whodd > .chips .chip:last-child{border-bottom:0}
+.whodd > .chips .chip[aria-pressed=true]{background:transparent;color:inherit;font-weight:500}
+.whodd > .chips .chip[aria-pressed=true]::after{content:"✓";font-size:16px}
+.whodd > .chips .chip[hidden]{display:none}
