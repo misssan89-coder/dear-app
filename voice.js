@@ -82,9 +82,9 @@ async function drawVoices() {
     const t = e.title || (e.body || '').split('\n')[0].slice(0, 60) || 'Voice note';
     return `<div class="vswipe" data-sw="${m.id}"><span class="vunder" aria-hidden="true">Delete</span><div class="vrow" data-v="${m.id}"><button class="vplay" data-play="${m.id}" aria-label="Play">${playIcon(false)}</button>
       <span style="flex:1;min-width:0"><span class="t">${esc(t)}</span><span class="d">${fmtShort(e.date)}${m.seconds ? ' · ' + fmtSecs(m.seconds) : ''}${isBroken(m) ? ' · <b class="vbad">Can’t play</b>' : ''}</span><span class="vbar"><i></i></span></span>
-      <span class="vmore"><button class="link small" data-who="${m.id}" style="font-size:12px;min-height:32px">${esc(m.speakerId ? 'Change' : 'Who?')}</button><button class="link small" data-go="#/write/${m.entryId}" style="font-size:12px;min-height:32px">Memory</button><button class="sr" data-vdel="${m.id}">Delete this voice note</button></span></div></div>`;
+      <span class="vmore"><button class="link small" data-who="${m.id}" style="font-size:12px;min-height:32px">${esc(m.speakerId ? 'Change' : 'Who?')}</button><button class="link small" data-go="#/write/${m.entryId}" style="font-size:12px;min-height:32px">Memory</button><button class="link small" data-vdel="${m.id}" style="font-size:12px;min-height:32px;color:#8A3B2E" aria-label="Delete this voice note">Delete</button></span></div></div>`;
   };
-  body.innerHTML = `<p class="small muted" style="margin:12px 0 0">Swipe a voice note left to delete it.</p><div class="chips scrollx" id="vwho" style="margin-top:12px"><button class="chip" data-w="" aria-pressed="${!voiceWho}">Everyone · ${all.length}</button>${order.map(k => `<button class="chip" data-w="${k || '_none'}" aria-pressed="${voiceWho === (k || '_none')}">${esc(k === '' ? 'Not set' : (k === 'me' ? (S.name || 'Me') : speakerName(k)))} · ${groups.get(k).length}</button>`).join('')}</div>
+  body.innerHTML = `<p class="small muted" style="margin:12px 0 0">Swipe a voice note left, or tap Delete, to delete it.</p><div class="chips scrollx" id="vwho" style="margin-top:12px"><button class="chip" data-w="" aria-pressed="${!voiceWho}">Everyone · ${all.length}</button>${order.map(k => `<button class="chip" data-w="${k || '_none'}" aria-pressed="${voiceWho === (k || '_none')}">${esc(k === '' ? 'Not set' : (k === 'me' ? (S.name || 'Me') : speakerName(k)))} · ${groups.get(k).length}</button>`).join('')}</div>
     ${shown.map(k => `<section class="vgroup"><div class="row" style="margin:22px 0 8px"><span style="flex:1"><span class="serif" style="font-size:22px">${esc(speakerName(k))}</span><span class="small muted" style="display:block">${groups.get(k).length} voice note${groups.get(k).length === 1 ? '' : 's'}${k === '' ? ' · tap “Who?” to say who is speaking' : ''}</span></span>
       <button class="btn ghost" data-all="${k || '_none'}" style="flex:none;min-height:40px;padding:0 16px">${playIcon(false, 16)} Play all</button></div>
       ${groups.get(k).map(row).join('')}</section>`).join('')}`;
@@ -107,11 +107,11 @@ async function drawVoices() {
     const s = e.target.closest('[data-who]'); if (s) speakerSheet(byId.get(s.dataset.who), () => { load().then(drawVoices); });
     const dl = e.target.closest('[data-vdel]'); if (dl) deleteVoice(dl.dataset.vdel);
   };
-  // Swipe a voice note left to delete it (after a check, as this can't be undone).
+  // Swipe a voice note left to delete it (after a check; it waits in Recently deleted for 30 days).
   swipeRows(body, '[data-sw]', (row, snapBack) => deleteVoice(row.dataset.sw, snapBack));
 }
 async function deleteVoice(id, snapBack) {
-  if (!(await confirmSheet('Delete this voice note?', 'It will be removed from its memory and from this phone. The words you wrote stay. This can’t be undone.', 'Delete', true))) { snapBack && snapBack(); return; }
+  if (!(await confirmSheet('Delete this voice note?', 'It will be taken out of its memory. The words you wrote stay. You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true))) { snapBack && snapBack(); return; }
   if (VP.id === id) vpStop();
   await deletePhotos([id]); // removes any media, and a memory left with nothing in it
   toast('Voice note deleted'); drawVoices();
