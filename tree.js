@@ -63,8 +63,36 @@ function treeLayout(only) {
   const step = TREE.W + TREE.GAP;
   const childrenOf = (id) => placed.filter(n => n.parents.includes(id));
   const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+  // Couples always stand together: a husband or wife beside them, former ones next along on the other side, so a child's line comes down between their own mum and dad.
+  const keepCouplesTogether = (row) => {
+    const inRow = new Set(row), links = new Map();
+    for (const [a, b, ex] of couples) if (inRow.has(a) && inRow.has(b) && !a.me && !b.me) {
+      if (!links.has(a)) links.set(a, []); if (!links.has(b)) links.set(b, []);
+      links.get(a).push([b, ex]); links.get(b).push([a, ex]);
+    }
+    if (!links.size) return row;
+    const out = [], done = new Set();
+    for (const n of row) {
+      if (done.has(n)) continue;
+      if (!links.has(n)) { out.push(n); done.add(n); continue; }
+      // Everyone joined to n by marriage, now or before.
+      const comp = [], q = [n]; const seen = new Set([n]);
+      while (q.length) { const x = q.shift(); comp.push(x); for (const [y] of links.get(x) || []) if (!seen.has(y)) { seen.add(y); q.push(y); } }
+      const hub = comp.slice().sort((a, b) => links.get(b).length - links.get(a).length || row.indexOf(a) - row.indexOf(b))[0];
+      // The former partner they share the most children with stands closest, so those children's lines are short and clear.
+      const shared = (x) => placed.filter(c => c.parents.includes(hub.id) && c.parents.includes(x.id)).length;
+      const cur = links.get(hub).filter(([, ex]) => !ex).map(([y]) => y), exs = links.get(hub).filter(([, ex]) => ex).map(([y]) => y).sort((a, b) => shared(b) - shared(a) || row.indexOf(a) - row.indexOf(b));
+      const right = cur.length ? cur : exs.splice(0, 1);
+      const order = [...exs.slice().reverse(), hub, ...right];
+      for (const x of comp) if (!order.includes(x)) order.push(x);
+      const at = order.indexOf(hub);
+      order.forEach((x, i) => { x.want = hub.want + (i - at) * step; done.add(x); out.push(x); });
+    }
+    return out;
+  };
   const resolve = (row) => {
     row.sort((a, b) => a.want - b.want || (a.me ? -1 : b.me ? 1 : 0) || a.name.localeCompare(b.name));
+    const kept = keepCouplesTogether(row); row.splice(0, row.length, ...kept);
     for (let i = 0; i < row.length; i++) row[i].x = i ? Math.max(row[i].want, row[i - 1].x + step) : row[i].want;
     const shift = mean(row.map(n => n.want - n.x));
     row.forEach(n => n.x += shift);
@@ -121,6 +149,8 @@ function treeLayout(only) {
   return { all, nodes, labels, partners, couples: couples.map(([a, b, ex]) => [a.id, b.id, ex]) };
 }
 
+// Two parents with someone standing between them: each gets their own line down to the child, so it never looks like the child of the person in between.
+const apart = (L, ps) => { if (ps.length < 2) return false; const xs = ps.map(p => p.x), lo = Math.min(...xs), hi = Math.max(...xs); return L.all.some(n => !n.other && n.y === ps[0].y && n.x > lo + 1 && n.x < hi - 1 && !ps.includes(n)); };
 // Brothers and sisters share one crossbar; different families get their crossbars at slightly different heights so lines don't merge.
 const lane = (n) => { const k = [...n.parents].sort().join(','); let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return n.me ? 0.5 : [0.5, 0.38, 0.62][h % 3]; };
 function treeSvg(L) {
@@ -131,7 +161,7 @@ function treeSvg(L) {
     if (n.other) continue;
     const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y);
     if (!ps.length) continue;
-    const sameRow = ps.every(p => p.y === ps[0].y);
+    const sameRow = ps.every(p => p.y === ps[0].y) && !apart(L, ps);
     const from = sameRow ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
     for (const f of from) {
       const y1 = f.y + H / 2 + (sameRow && ps.length > 1 ? -H / 2 : 0), y2 = n.y - H / 2, my = y1 + (y2 - y1) * lane(n);
@@ -178,7 +208,7 @@ async function treeImage(only, sub) {
   for (const n of L.all) {
     if (n.other) continue;
     const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y); if (!ps.length) continue;
-    const same = ps.every(p => p.y === ps[0].y), from = same ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
+    const same = ps.every(p => p.y === ps[0].y) && !apart(L, ps), from = same ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
     for (const f of from) { const ya = f.y + H / 2 + (same && ps.length > 1 ? -H / 2 : 0), yb = n.y - H / 2, my = ya + (yb - ya) * lane(n); g.beginPath(); g.moveTo(f.x, ya); g.lineTo(f.x, my); g.lineTo(n.x, my); g.lineTo(n.x, yb); g.stroke(); }
     if (same && ps.length > 1) { const sx = ps.map(p => p.x).sort((a, b) => a - b); g.beginPath(); g.moveTo(sx[0] + W / 2, ps[0].y); g.lineTo(sx[sx.length - 1] - W / 2, ps[0].y); g.stroke(); }
   }
