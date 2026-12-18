@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.51';
+const VERSION = '0.4.52';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1929,6 +1929,32 @@ async function importDayOne(file) {
   } catch (err) { close(); toast(err.message); }
 }
 
+// Data and storage: what dear; is using on this phone, by kind, how much room the phone allows it, and how fast it grows.
+const fmtSize = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+async function storageCard(media, est) {
+  const sz = (m) => (m.blob && m.blob.size) || 0;
+  const trash = await DB.all('trash').catch(() => []);
+  const words = new Blob([JSON.stringify([await DB.all('entries'), S.books, S.people])]).size;
+  const parts = [
+    ['Photos and drawings', media.filter(m => m.kind === 'photo').reduce((a, m) => a + sz(m), 0), 'var(--ink)'],
+    ['Voice notes', media.filter(m => m.kind === 'voice').reduce((a, m) => a + sz(m), 0), '#7E8C6E'],
+    ['Scrapbook pieces', media.filter(m => m.kind !== 'photo' && m.kind !== 'voice').reduce((a, m) => a + sz(m), 0), '#A99B8F'],
+    ['Recently deleted', trash.reduce((a, r) => a + (r.media || []).reduce((b, m) => b + sz(m), 0), 0), '#C9B9A6'],
+    ['Writing', words, '#8FA3B5'],
+  ];
+  const total = parts.reduce((a, p) => a + p[1], 0) || 1;
+  const room = est && est.quota ? est.quota : 0, used = est && est.usage ? Math.max(est.usage, total) : total;
+  const first = S.entries.length ? S.entries[S.entries.length - 1].createdAt || S.entries[S.entries.length - 1].date : null;
+  const yrs = first ? (Date.now() - new Date(first)) / (365.25 * 86400000) : 0;
+  const perYear = yrs >= 30 / 365 ? total / Math.max(yrs, .25) : 0;
+  return `<div class="card storage">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px"><span class="serif" style="font-size:26px">${fmtSize(total)}</span><span class="small muted">used by your memories</span></div>
+    <div class="sbar" role="img" aria-label="${parts.filter(p => p[1]).map(p => `${p[0]} ${fmtSize(p[1])}`).join(', ')}">${parts.filter(p => p[1]).map(p => `<i style="width:${Math.max(1.5, p[1] / total * 100)}%;background:${p[2]}"></i>`).join('')}</div>
+    ${parts.filter(p => p[1] || p[0] !== 'Recently deleted').map(p => `<div class="srow"><span class="sdot" style="background:${p[2]}"></span><span style="flex:1">${p[0]}</span><span class="muted">${p[1] ? fmtSize(p[1]) : '—'}</span></div>`).join('')}
+    ${room ? `<p class="small muted" style="margin:14px 0 6px">Room for dear; on this phone</p><div class="sbar thin"><i style="width:${Math.min(100, Math.max(1, used / room * 100))}%;background:var(--ink)"></i></div><p class="small muted" style="margin:6px 0 0">${fmtSize(used)} of about ${fmtSize(room)}. The phone sets this limit from its free space, so it shrinks when the phone fills up.</p>` : ''}
+    ${perYear ? `<p class="small muted" style="margin:10px 0 0">At your pace, about <b>${fmtSize(perYear)} a year</b>, or ${fmtSize(perYear * 10)} in ten years.</p>` : ''}
+  </div>`;
+}
 async function renderSettings(arg) {
   S.hasVault = !!(await DB.getMeta('privateVault', null));
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
@@ -1941,11 +1967,12 @@ async function renderSettings(arg) {
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
     ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
     <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
+    <p class="lbl">Data and storage</p>
+    ${await storageCard(media, est)}
     <p class="lbl">Your data</p>
     <div class="card">
       <div class="list-row"><span>Memories</span><span class="muted">${S.entries.length}</span></div>
       <div class="list-row"><span>Photos and voice notes</span><span class="muted">${media.length}</span></div>
-      <div class="list-row"><span>Space used on this phone</span><span class="muted">${est && est.usage ? mb(est.usage) : '—'}</span></div>
       <div class="list-row"><span>Protected from clean-up</span><span class="muted">${persisted ? 'Yes' : (isStandalone() ? 'Asked' : 'Open from Home Screen')}</span></div>
       <div class="list-row"><span>Last exported</span><span class="muted">${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'Never'}</span></div>
     </div>
