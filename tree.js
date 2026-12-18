@@ -15,7 +15,7 @@ function treeLayout(only) {
   for (const p of S.people) {
     if (only && !only.has(p.id)) continue;
     const g = groupOf(p);
-    const n = { id: p.id, name: p.name, relation: p.relation || (p.spouseId && personById(p.spouseId) ? 'Married to ' + personById(p.spouseId).name : ''), color: p.color, gen: GEN_OF[g] ?? null, parents: (p.parentIds || []).filter(id => id !== p.id && (id === 'me' || personById(id)) && (!only || id === 'me' || only.has(id))), group: g };
+    const n = { id: p.id, name: p.name, relation: p.relation || (p.spouseId && personById(p.spouseId) ? 'Married to ' + personById(p.spouseId).name : (p.exSpouseIds || []).map(personById).filter(Boolean).map(x => 'Was married to ' + x.name)[0] || ''), color: p.color, gen: GEN_OF[g] ?? null, parents: (p.parentIds || []).filter(id => id !== p.id && (id === 'me' || personById(id)) && (!only || id === 'me' || only.has(id))), group: g };
     n.manual = n.parents.length > 0;
     nodes.set(p.id, n);
   }
@@ -44,9 +44,10 @@ function treeLayout(only) {
   for (const n of ofGroup('Nieces & nephews')) if (!n.parents.length && sibs.length === 1) n.parents = [sibs[0].id];
   // Married couples: someone with no generation of their own takes their husband's or wife's, and children of one are children of both.
   const couples = [];
-  for (const n of nodes.values()) { const p = !n.me && personById(n.id), sp = p && p.spouseId && nodes.get(p.spouseId); if (sp && n.id < sp.id) couples.push([n, sp]); }
+  for (const n of nodes.values()) { const p = !n.me && personById(n.id); if (!p) continue; const sp = p.spouseId && nodes.get(p.spouseId); if (sp && n.id < sp.id) couples.push([n, sp, false]); for (const xid of p.exSpouseIds || []) { const x = nodes.get(xid); if (x && n.id < x.id && !couples.some(c => c[0] === n && c[1] === x)) couples.push([n, x, true]); } }
   for (let k = 0; k < 2; k++) for (const [a, b] of couples) { if (a.gen === null && b.gen !== null) a.gen = b.gen; if (b.gen === null && a.gen !== null) b.gen = a.gen; }
-  for (const n of nodes.values()) for (const [a, b] of couples) { const ha = n.parents.includes(a.id), hb = n.parents.includes(b.id); if (ha && !hb) n.parents.push(b.id); else if (hb && !ha) n.parents.push(a.id); }
+  const hasEx = new Set(couples.filter(c => c[2]).flatMap(c => [c[0].id, c[1].id]));
+  for (const n of nodes.values()) for (const [a, b, ex] of couples) { if (ex || hasEx.has(a.id) || hasEx.has(b.id)) continue; const ha = n.parents.includes(a.id), hb = n.parents.includes(b.id); if (ha && !hb) n.parents.push(b.id); else if (hb && !ha) n.parents.push(a.id); }
   // A parent set by hand decides the generation (one below the parent), so a grandchild sits under the right child.
   for (let pass = 0; pass < 8; pass++) {
     for (const n of nodes.values()) {
@@ -89,8 +90,17 @@ function treeLayout(only) {
       if (pw.length) for (const n of row) if (n.group === 'Brothers & sisters-in-law') n.want = Math.max(...pw) + step * 0.6;
       if (row.some(n => n.group === 'Parents-in-law')) { const rest = row.filter(n => n.group !== 'Parents-in-law').map(n => n.want); const m = rest.length ? Math.max(...rest) : 0; for (const n of row) if (n.group === 'Parents-in-law') n.want = Math.max(n.want, m + step); }
       // Married couples side by side: the one who married into the family stands next to the one born into it.
-      for (const [a, b] of couples) if (a.gen === g && b.gen === g && !a.me && !b.me) { const [stay, move] = b.parents.filter(id => !a.parents.includes(id)).length > a.parents.filter(id => !b.parents.includes(id)).length ? [b, a] : [a, b]; move.want = stay.want + step * 0.5; }
+      for (const [a, b, ex] of couples) if (!ex && a.gen === g && b.gen === g && !a.me && !b.me) { const [stay, move] = b.parents.filter(id => !a.parents.includes(id)).length > a.parents.filter(id => !b.parents.includes(id)).length ? [b, a] : [a, b]; move.want = stay.want + step * 0.5; }
       if (mumN && dadN && g === -1 && !mumN.manual && !dadN.manual) { const mid = (mumN.want + dadN.want) / 2; mumN.want = Math.min(mumN.want, mid - 0.01); dadN.want = Math.max(dadN.want, mid + 0.01); }
+      // Former husbands or wives stand on the far side, away from the current one, one further out each.
+      const exSide = new Map();
+      for (const [a, b, ex] of couples) if (ex && a.gen === g && b.gen === g && !a.me && !b.me) {
+        const outs = (n) => couples.filter(c => c[2] && (c[0] === n || c[1] === n)).length;
+        const [stay, move] = outs(a) >= outs(b) ? [a, b] : [b, a];
+        const cur = couples.find(c => !c[2] && (c[0] === stay || c[1] === stay)), sp = cur && (cur[0] === stay ? cur[1] : cur[0]);
+        const dir = sp && sp.gen === g && sp.want > stay.want ? -1 : 1;
+        const k = (exSide.get(stay.id) || 0) + 1; exSide.set(stay.id, k); move.want = stay.want + dir * step * (0.5 + 0.01 * k);
+      }
       resolve(row);
     }
   }
@@ -108,7 +118,7 @@ function treeLayout(only) {
   const all = [...placed, ...others];
   const labels = gens.map(g => ({ y: (g - top) * TREE.ROW, text: GEN_NAME[g] || '' }));
   if (others.length) labels.push({ y: bottom, text: 'Friends & others' });
-  return { all, nodes, labels, partners, couples: couples.map(([a, b]) => [a.id, b.id]) };
+  return { all, nodes, labels, partners, couples: couples.map(([a, b, ex]) => [a.id, b.id, ex]) };
 }
 
 // Brothers and sisters share one crossbar; different families get their crossbars at slightly different heights so lines don't merge.
@@ -135,7 +145,7 @@ function treeSvg(L) {
   // Partners hold hands with you.
   const me = at.get('me');
   for (const id of L.partners) { const p = at.get(id); if (p && me && p.y === me.y) { const [a, b] = [me, p].sort((x, y) => x.x - y.x); lines += `<path class="couple" d="M${a.x + W / 2} ${a.y}H${b.x - W / 2}" />`; } }
-  for (const [ia, ib] of L.couples || []) { const p = at.get(ia), q = at.get(ib); if (p && q && !p.other && p.y === q.y) { const [a, b] = [p, q].sort((x, y) => x.x - y.x); lines += `<path class="couple" d="M${a.x + W / 2} ${a.y}H${b.x - W / 2}" />`; } }
+  for (const [ia, ib, ex] of L.couples || []) { const p = at.get(ia), q = at.get(ib); if (p && q && !p.other && p.y === q.y) { const [a, b] = [p, q].sort((x, y) => x.x - y.x); lines += ex ? `<path class="couple ex" d="M${a.x} ${a.y - H / 2}Q${(a.x + b.x) / 2} ${a.y - H / 2 - 44} ${b.x} ${b.y - H / 2}" fill="none" />` : `<path class="couple" d="M${a.x + W / 2} ${a.y}H${b.x - W / 2}" />`; } }
   const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
   const nodes = L.all.map(n => `<g class="tnode${n.me ? ' me' : ''}" data-pid="${n.id}" transform="translate(${n.x - W / 2} ${n.y - H / 2})" tabindex="0" role="button" aria-label="${esc(n.name)}${n.relation && !n.me ? ', ' + esc(n.relation) : ''}">
       <rect width="${W}" height="${H}" rx="14" />
@@ -175,7 +185,7 @@ async function treeImage(only, sub) {
   const me = at.get('me');
   g.setLineDash([3, 4]); g.strokeStyle = ink;
   for (const id of L.partners) { const p = at.get(id); if (p && me && p.y === me.y) { const [a, b] = [me, p].sort((x, y) => x.x - y.x); g.beginPath(); g.moveTo(a.x + W / 2, a.y); g.lineTo(b.x - W / 2, b.y); g.stroke(); } }
-  for (const [ia, ib] of L.couples || []) { const p = at.get(ia), q = at.get(ib); if (p && q && !p.other && p.y === q.y) { const [a, b] = [p, q].sort((x, y) => x.x - y.x); g.beginPath(); g.moveTo(a.x + W / 2, a.y); g.lineTo(b.x - W / 2, b.y); g.stroke(); } }
+  for (const [ia, ib, ex] of L.couples || []) { const p = at.get(ia), q = at.get(ib); if (p && q && !p.other && p.y === q.y) { const [a, b] = [p, q].sort((x, y) => x.x - y.x); g.save(); if (ex) { g.setLineDash([1, 5]); g.globalAlpha = 0.5; } g.beginPath(); if (ex) { g.moveTo(a.x, a.y - H / 2); g.quadraticCurveTo((a.x + b.x) / 2, a.y - H / 2 - 44, b.x, b.y - H / 2); } else { g.moveTo(a.x + W / 2, a.y); g.lineTo(b.x - W / 2, b.y); } g.stroke(); g.restore(); } }
   g.setLineDash([]);
   g.textAlign = 'left'; g.font = "11px Inter, system-ui, sans-serif"; g.fillStyle = muted;
   const lx = Math.min(...xs) - W / 2;

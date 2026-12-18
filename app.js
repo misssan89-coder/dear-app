@@ -1869,6 +1869,9 @@ function personSheet(p) {
     <p class="small muted" style="margin:6px 0 0">Handy for grandparents: tick your mum or dad here.</p>
     ${pickList('Married to', `<div class="chips" id="pspouse">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-sp="${x.id}" aria-pressed="${!!(p && p.spouseId === x.id)}">${esc(x.name)}</button>`).join('')}</div>`, S.people.length - (p ? 1 : 0), { single: true })}
     <p class="small muted" style="margin:6px 0 0">They stand side by side on the family tree, and their children hang from both.</p>
+    <div id="pdivwrap"${p && p.spouseId ? '' : ' hidden'}><button class="link small" id="pdiv" style="margin-top:8px">They divorced or separated</button></div>
+    ${pickList('Was married before to', `<div class="chips" id="pex">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-ex="${x.id}" aria-pressed="${!!(p && (p.exSpouseIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>`, S.people.length - (p ? 1 : 0))}
+    <p class="small muted" style="margin:6px 0 0">For anyone married more than once. They show on the other side with a faint line, and each child stays with their own mum and dad.</p>
     ${p ? '' : '<div id="pbookwrap"><label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them a childhood book</span></label><p class="small muted" style="margin:0">For Kids mode, and to hand over to them one day.</p></div>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
@@ -1881,9 +1884,13 @@ function personSheet(p) {
     el.querySelector('#ppar').onclick = (e) => { const c = e.target.closest('[data-par]'); if (!c) return; const on = !parents.has(c.dataset.par); on ? parents.add(c.dataset.par) : parents.delete(c.dataset.par); c.setAttribute('aria-pressed', on); };
     const kidsSet = new Set(S.people.filter(x => p && (x.parentIds || []).includes(p.id)).map(x => x.id));
     let spouse = p && p.spouseId || '';
-    el.querySelector('#pspouse').onclick = (e) => { const c = e.target.closest('[data-sp]'); if (!c) return; spouse = spouse === c.dataset.sp ? '' : c.dataset.sp; el.querySelectorAll('#pspouse [data-sp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.sp === spouse)); };
+    const exes = new Set((p && p.exSpouseIds) || []);
+    const paintEx = () => { el.querySelectorAll('#pex [data-ex]').forEach(x => x.setAttribute('aria-pressed', exes.has(x.dataset.ex))); el.querySelectorAll('#pspouse [data-sp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.sp === spouse)); el.querySelector('#pdivwrap').hidden = !spouse; syncPicks(el); };
+    el.querySelector('#pex').onclick = (e) => { const c = e.target.closest('[data-ex]'); if (!c) return; const id = c.dataset.ex; exes.has(id) ? exes.delete(id) : exes.add(id); if (id === spouse) spouse = ''; paintEx(); };
+    el.querySelector('#pdiv').onclick = () => { if (!spouse) return; exes.add(spouse); spouse = ''; paintEx(); toast('Moved to “Was married before to”. Save to keep it.'); };
+    el.querySelector('#pspouse').onclick = (e) => { const c = e.target.closest('[data-sp]'); if (!c) return; spouse = spouse === c.dataset.sp ? '' : c.dataset.sp; if (spouse) exes.delete(spouse); paintEx(); };
     el.querySelector('#pkids').onclick = (e) => { const c = e.target.closest('[data-kid]'); if (!c) return; const on = !kidsSet.has(c.dataset.kid); on ? kidsSet.add(c.dataset.kid) : kidsSet.delete(c.dataset.kid); c.setAttribute('aria-pressed', on); };
-    const ff = el.querySelector('#pfam'); ff && (ff.oninput = () => { const q = ff.value.trim().toLowerCase(); q && el.querySelectorAll('.pickdd').forEach(d => d.open = true); el.querySelectorAll('#ppar .chip, #pkids .chip, #pspouse .chip').forEach(c => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q) && c.getAttribute('aria-pressed') !== 'true'; }); });
+    const ff = el.querySelector('#pfam'); ff && (ff.oninput = () => { const q = ff.value.trim().toLowerCase(); q && el.querySelectorAll('.pickdd').forEach(d => d.open = true); el.querySelectorAll('#ppar .chip, #pkids .chip, #pspouse .chip, #pex .chip').forEach(c => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q) && c.getAttribute('aria-pressed') !== 'true'; }); });
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
@@ -1893,11 +1900,14 @@ function personSheet(p) {
       // Married to: kept on both people, and taken off anyone either was married to before.
       const oldSp = rec.spouseId || '';
       if (spouse) rec.spouseId = spouse; else delete rec.spouseId;
+      exes.delete(spouse); if (exes.size) rec.exSpouseIds = [...exes]; else delete rec.exSpouseIds;
       await DB.put('people', rec);
       for (const o of S.people) {
         if (o.id === rec.id) continue;
         if (o.id === spouse && o.spouseId !== rec.id) { const prev = o.spouseId && personById(o.spouseId); if (prev && prev.id !== rec.id) { delete prev.spouseId; await DB.put('people', prev); } o.spouseId = rec.id; await DB.put('people', o); }
         else if (o.id !== spouse && o.spouseId === rec.id) { delete o.spouseId; await DB.put('people', o); }
+        const wasEx = (o.exSpouseIds || []).includes(rec.id), isEx = exes.has(o.id);
+        if (wasEx !== isEx) { o.exSpouseIds = isEx ? [...(o.exSpouseIds || []), rec.id] : o.exSpouseIds.filter(x => x !== rec.id); if (!o.exSpouseIds.length) delete o.exSpouseIds; await DB.put('people', o); }
       }
       for (const o of S.people) { if (o.id === rec.id) continue; const has = (o.parentIds || []).includes(rec.id), want = kidsSet.has(o.id); if (has !== want) { o.parentIds = want ? [...(o.parentIds || []), rec.id] : o.parentIds.filter(x => x !== rec.id); await DB.put('people', o); } }
       if (!p && ch.checked && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }

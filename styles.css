@@ -636,3 +636,4 @@ body:has(.readmode) .tabs,body:has(.readmode) .fab{display:none}
 .tl-end .tl-dot{background:var(--bg,#F8F6F1);border:1.5px solid var(--ink,#30312D);width:7px;height:7px}
 .tl-t{display:flex;flex-direction:column;gap:1px;text-align:left;background:none;border:0;padding:4px 0 12px;font:inherit;color:inherit;min-height:44px}
 button.tl-t{cursor:pointer}
+.tlines path.couple.ex{stroke-dasharray:1 5;opacity:.5}
