@@ -48,6 +48,17 @@ function treeLayout(only) {
   for (let k = 0; k < 2; k++) for (const [a, b] of couples) { if (a.gen === null && b.gen !== null) a.gen = b.gen; if (b.gen === null && a.gen !== null) b.gen = a.gen; }
   const hasEx = new Set(couples.filter(c => c[2]).flatMap(c => [c[0].id, c[1].id]));
   for (const n of nodes.values()) for (const [a, b, ex] of couples) { if (ex || hasEx.has(a.id) || hasEx.has(b.id)) continue; const ha = n.parents.includes(a.id), hb = n.parents.includes(b.id); if (ha && !hb) n.parents.push(b.id); else if (hb && !ha) n.parents.push(a.id); }
+  // Someone with only one parent set: if that parent was married (now or before) to just one person, or to one of the family's own parents,
+  // the child belongs to that couple too. So a half-brother whose dad was married to your mother-in-law still sits under her.
+  const linksOf = (id) => couples.filter(c => c[0].id === id || c[1].id === id).map(c => (c[0].id === id ? c[1] : c[0]).id);
+  const familyParents = (n) => n.group === 'Brothers & sisters' ? parentsGroup : (n.group === 'Partner' || n.group === 'Brothers & sisters-in-law') ? inlaws : n.me ? parentsGroup : [];
+  for (const n of nodes.values()) {
+    if (n.parents.length !== 1) continue;
+    const x = n.parents[0], ls = linksOf(x); if (!ls.length) continue;
+    const fam = familyParents(n).filter(y => ls.includes(y));
+    const other = fam.length === 1 ? fam[0] : ls.length === 1 ? ls[0] : null;
+    if (other && !n.parents.includes(other)) n.parents.push(other);
+  }
   // A parent set by hand decides the generation (one below the parent), so a grandchild sits under the right child.
   for (let pass = 0; pass < 8; pass++) {
     for (const n of nodes.values()) {
@@ -115,7 +126,7 @@ function treeLayout(only) {
       const mine = row.filter(n => n.me)[0];
       if (mine) for (const n of row) if (partners.includes(n.id)) n.want = mine.want + step * 0.5;
       const pw = row.filter(n => partners.includes(n.id)).map(n => n.want);
-      if (pw.length) for (const n of row) if (n.group === 'Brothers & sisters-in-law') n.want = Math.max(...pw) + step * 0.6;
+      if (pw.length) for (const n of row) if (n.group === 'Brothers & sisters-in-law') { const ps = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null && x.gen < n.gen); n.want = Math.max(...pw) + step * 0.6 + (ps.length ? mean(ps.map(x => x.x)) * 0.001 : 0); } // half-brothers and sisters line up under their own parents
       if (row.some(n => n.group === 'Parents-in-law')) { const rest = row.filter(n => n.group !== 'Parents-in-law').map(n => n.want); const m = rest.length ? Math.max(...rest) : 0; for (const n of row) if (n.group === 'Parents-in-law') n.want = Math.max(n.want, m + step); }
       // Married couples side by side: the one who married into the family stands next to the one born into it.
       for (const [a, b, ex] of couples) if (!ex && a.gen === g && b.gen === g && !a.me && !b.me) { const [stay, move] = b.parents.filter(id => !a.parents.includes(id)).length > a.parents.filter(id => !b.parents.includes(id)).length ? [b, a] : [a, b]; move.want = stay.want + step * 0.5; }
@@ -249,7 +260,8 @@ function treeBranches() {
   const up = (id, acc = new Set()) => { for (const p of (N.get(id) || { parents: [] }).parents) if (!acc.has(p)) { acc.add(p); up(p, acc); } return acc; };
   const down = (id, acc = new Set()) => { for (const c of kids.get(id) || []) if (!acc.has(c)) { acc.add(c); down(c, acc); } return acc; };
   const withSpouses = (s) => { for (const [a, b] of full.couples) { if (s.has(a)) s.add(b); if (s.has(b)) s.add(a); } return s; };
-  const branch = (root) => { const s = new Set([root, 'me']); for (const a of up(root)) { s.add(a); for (const d of down(a)) s.add(d); } for (const d of down(root)) s.add(d); return withSpouses(s); };
+  const sibsOf = (root) => [...N.values()].filter(n => (full.partners.includes(root) ? n.group === 'Brothers & sisters-in-law' : me.parents.includes(root) ? n.group === 'Brothers & sisters' : false)).map(n => n.id);
+  const branch = (root) => { const s = new Set([root, 'me']); for (const a of up(root)) { s.add(a); for (const d of down(a)) s.add(d); } for (const d of down(root)) s.add(d); for (const b of sibsOf(root)) { s.add(b); for (const d of down(b)) s.add(d); for (const a of up(b)) s.add(a); } return withSpouses(s); };
   const me = N.get('me'), out = [];
   const close = new Set(['me', ...me.parents, ...full.partners, ...down('me')]); for (const p of me.parents) for (const d of down(p)) close.add(d);
   for (const id of full.partners) for (const d of down(id)) close.add(d);
