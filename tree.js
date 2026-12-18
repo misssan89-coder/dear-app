@@ -31,6 +31,9 @@ function treeLayout(only) {
     if (n.group === 'Brothers & sisters') n.parents = parentsGroup.slice();
     if (n.group === 'Children') n.parents = ['me', ...partners];
     // Your partner's side: their mum and dad sit above them, and their brothers and sisters share those parents.
+    // (Someone who married into the family, like your sister-in-law's husband, keeps no parents here.)
+    const sp = personById(n.id) && personById(n.id).spouseId && nodes.get(personById(n.id).spouseId);
+    if (n.group === 'Brothers & sisters-in-law' && sp && sp.manual) continue;
     if (n.group === 'Partner' || n.group === 'Brothers & sisters-in-law') n.parents = inlaws.slice();
   }
   // Grandparents sit above your mum or dad. Their side comes from the words you used ("Grandma, mum's side"); with only one parent added there's no need.
@@ -109,8 +112,7 @@ function treeLayout(only) {
     row.forEach(n => n.x += shift);
   };
   placed.forEach(n => { n.x = 0; n.want = n.me ? 0 : partners.includes(n.id) ? 1 : 0; });
-  for (let it = 0; it < 3; it++) {
-    for (const g of gens) {
+  const placeRow = (g, it) => {
       const row = rows.get(g);
       for (const n of row) {
         const ps = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null && x.gen < n.gen);
@@ -126,8 +128,8 @@ function treeLayout(only) {
       const mine = row.filter(n => n.me)[0];
       if (mine) for (const n of row) if (partners.includes(n.id)) n.want = mine.want + step * 0.5;
       const pw = row.filter(n => partners.includes(n.id)).map(n => n.want);
-      if (pw.length) for (const n of row) if (n.group === 'Brothers & sisters-in-law') { const ps = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null && x.gen < n.gen); n.want = Math.max(...pw) + step * 0.6 + (ps.length ? mean(ps.map(x => x.x)) * 0.001 : 0); } // half-brothers and sisters line up under their own parents
-      if (row.some(n => n.group === 'Parents-in-law')) { const rest = row.filter(n => n.group !== 'Parents-in-law').map(n => n.want); const m = rest.length ? Math.max(...rest) : 0; for (const n of row) if (n.group === 'Parents-in-law') n.want = Math.max(n.want, m + step); }
+      if (pw.length) for (const n of row) if (n.group === 'Brothers & sisters-in-law') { const ps = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null && x.gen < n.gen); n.want = Math.max(...pw) + step * 0.6 + (ps.length ? mean(ps.map(x => x.x)) * 0.001 : 0); } /* half-brothers and sisters line up under their own parents */
+      if (row.some(n => n.group === 'Parents-in-law')) { const rest = row.filter(n => parentsGroup.includes(n.id) || n.group === 'Aunts & uncles' || n.group === 'Grandparents').map(n => n.want); /* only kept to the right of your own side, otherwise centred over their children */ if (rest.length) { const m = Math.max(...rest); for (const n of row) if (n.group === 'Parents-in-law') n.want = Math.max(n.want, m + step); } }
       // Married couples side by side: the one who married into the family stands next to the one born into it.
       for (const [a, b, ex] of couples) if (!ex && a.gen === g && b.gen === g && !a.me && !b.me) { const [stay, move] = b.parents.filter(id => !a.parents.includes(id)).length > a.parents.filter(id => !b.parents.includes(id)).length ? [b, a] : [a, b]; move.want = stay.want + step * 0.5; }
       if (mumN && dadN && g === -1 && !mumN.manual && !dadN.manual) { const mid = (mumN.want + dadN.want) / 2; mumN.want = Math.min(mumN.want, mid - 0.01); dadN.want = Math.max(dadN.want, mid + 0.01); }
@@ -141,8 +143,10 @@ function treeLayout(only) {
         const k = (exSide.get(stay.id) || 0) + 1; exSide.set(stay.id, k); move.want = stay.want + dir * step * (0.5 + 0.01 * k);
       }
       resolve(row);
-    }
-  }
+  };
+  for (let it = 0; it < 3; it++) for (const g of gens) placeRow(g, it);
+  // One last pass for everyone above the bottom row, so parents end up centred over where their children finally stand.
+  for (const g of gens.slice(0, -1).reverse()) placeRow(g, 3);
   const top = gens[0];
   placed.forEach(n => n.y = (n.gen - top) * TREE.ROW);
   // Friends and others: a row of their own at the bottom.
@@ -161,6 +165,9 @@ function treeLayout(only) {
 }
 
 // Two parents with someone standing between them: each gets their own line down to the child, so it never looks like the child of the person in between.
+// When the parents aren't side by side (someone married more than once), the child's line comes from the parent they don't share with the other children; the dotted arc above already joins that couple.
+const linkCount = (L, id) => (L.couples || []).filter(c => c[0] === id || c[1] === id).length;
+const dropFrom = (L, ps) => { if (!apart(L, ps)) return null; const m = Math.min(...ps.map(p => linkCount(L, p.id))); return [ps.find(p => linkCount(L, p.id) === m)]; };
 const apart = (L, ps) => { if (ps.length < 2) return false; const xs = ps.map(p => p.x), lo = Math.min(...xs), hi = Math.max(...xs); return L.all.some(n => !n.other && n.y === ps[0].y && n.x > lo + 1 && n.x < hi - 1 && !ps.includes(n)); };
 // Brothers and sisters share one crossbar; different families get their crossbars at slightly different heights so lines don't merge.
 const lane = (n) => { const k = [...n.parents].sort().join(','); let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return n.me ? 0.5 : [0.5, 0.38, 0.62][h % 3]; };
@@ -173,7 +180,7 @@ function treeSvg(L) {
     const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y);
     if (!ps.length) continue;
     const sameRow = ps.every(p => p.y === ps[0].y) && !apart(L, ps);
-    const from = sameRow ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
+    const from = sameRow ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : (dropFrom(L, ps) || ps);
     for (const f of from) {
       const y1 = f.y + H / 2 + (sameRow && ps.length > 1 ? -H / 2 : 0), y2 = n.y - H / 2, my = y1 + (y2 - y1) * lane(n);
       lines += `<path d="M${f.x} ${y1}V${my}H${n.x}V${y2}" />`;
@@ -219,7 +226,7 @@ async function treeImage(only, sub) {
   for (const n of L.all) {
     if (n.other) continue;
     const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y); if (!ps.length) continue;
-    const same = ps.every(p => p.y === ps[0].y) && !apart(L, ps), from = same ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
+    const same = ps.every(p => p.y === ps[0].y) && !apart(L, ps), from = same ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : (dropFrom(L, ps) || ps);
     for (const f of from) { const ya = f.y + H / 2 + (same && ps.length > 1 ? -H / 2 : 0), yb = n.y - H / 2, my = ya + (yb - ya) * lane(n); g.beginPath(); g.moveTo(f.x, ya); g.lineTo(f.x, my); g.lineTo(n.x, my); g.lineTo(n.x, yb); g.stroke(); }
     if (same && ps.length > 1) { const sx = ps.map(p => p.x).sort((a, b) => a - b); g.beginPath(); g.moveTo(sx[0] + W / 2, ps[0].y); g.lineTo(sx[sx.length - 1] - W / 2, ps[0].y); g.stroke(); }
   }
