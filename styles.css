@@ -536,3 +536,34 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .vswipe.bsw+.vswipe.bsw{margin-top:0}
 .bsw .vunder{border-radius:inherit;padding-right:10px;font-size:12px}
 .prsw{border-radius:0}.prsw .pbrow{position:relative;z-index:1;background:var(--rice)}
+
+/* Heritage paper: warm parchment, photos in cream mounts laid out like an old family album, oval portraits */
+.paper-heritage{--hp:#E8DFCB;--hink:#3A3226;--hmute:#7A6B55}
+.pv-page.paper-heritage{background:var(--hp);border-color:#D3C6AA;color:var(--hink);box-shadow:0 8px 24px rgba(70,52,25,.18)}
+.printbook.paper-heritage{background:var(--hp);color:var(--hink);padding-top:20px}
+.paper-heritage .pv-run,.paper-heritage .pv-folio,.paper-heritage .pdate,.paper-heritage .muted{color:var(--hmute)}
+.paper-heritage .pv-imgs,.paper-heritage .pimgs{grid-template-columns:repeat(3,1fr);gap:10px;align-items:start}
+.paper-heritage .pv-imgs img,.paper-heritage .pimgs img{border:5px solid #F6F0E3;border-radius:1px;box-shadow:0 2px 7px rgba(60,42,20,.28);filter:sepia(.28) saturate(.85);aspect-ratio:3/4;object-fit:cover;max-height:none;box-sizing:border-box}
+.paper-heritage .pv-imgs img:first-child:nth-last-child(n+3),.paper-heritage .pimgs img:first-child:nth-last-child(n+3){grid-column:span 2;grid-row:span 2;aspect-ratio:auto;height:100%}
+.paper-heritage .pv-imgs img:only-child,.paper-heritage .pimgs img:only-child{aspect-ratio:auto;grid-column:1/-1}
+.paper-heritage .pv-imgs img:first-child:nth-last-child(2),.paper-heritage .pv-imgs img:first-child:nth-last-child(2)~img,.paper-heritage .pimgs img:first-child:nth-last-child(2),.paper-heritage .pimgs img:first-child:nth-last-child(2)~img{grid-column:span 1}
+.paper-heritage .pv-imgs:has(img:nth-child(2):last-child),.paper-heritage .pimgs:has(img:nth-child(2):last-child){grid-template-columns:repeat(2,1fr)}
+.paper-heritage .pv-imgs img.fullpage,.paper-heritage .pimgs img.fullpage{filter:none;aspect-ratio:auto;grid-column:1/-1}
+.paper-heritage .pv-page h3,.paper-heritage h3{color:var(--hink)}
+.pv-oval,.poval{width:46%;max-width:180px;aspect-ratio:3/4;object-fit:cover;border-radius:50%;border:6px solid #F6F0E3;box-shadow:0 3px 10px rgba(60,42,20,.3);filter:sepia(.3) saturate(.8);margin-bottom:8px}
+.poval{display:block;margin:0 auto 14px;width:150px}
+.paper-heritage .pchap{border-color:#D3C6AA;text-align:center}
+.paper-heritage .pchap .pnum{display:block}
+
+/* Modern paper: a clean white album, photos as instant prints with a deeper bottom edge, gently tilted */
+.paper-modern .pv-imgs,.paper-modern .pimgs{grid-template-columns:repeat(2,1fr);gap:16px 14px;padding:6px 4px}
+.paper-modern .pv-imgs img,.paper-modern .pimgs img{background:#fff;padding:7px 7px 26px;border-radius:2px;box-shadow:0 3px 10px rgba(30,30,30,.16),0 0 0 1px rgba(0,0,0,.04);aspect-ratio:4/5;object-fit:cover;max-height:none;box-sizing:border-box;transform:rotate(-2deg)}
+.paper-modern .pv-imgs img:nth-child(2n),.paper-modern .pimgs img:nth-child(2n){transform:rotate(1.6deg);margin-top:10px}
+.paper-modern .pv-imgs img:nth-child(3n),.paper-modern .pimgs img:nth-child(3n){transform:rotate(-.8deg)}
+.paper-modern .pv-imgs img:only-child,.paper-modern .pimgs img:only-child{aspect-ratio:auto;width:82%;justify-self:center;transform:rotate(-1.2deg)}
+.paper-modern .pv-imgs img.fullpage,.paper-modern .pimgs img.fullpage{padding:0;transform:none;box-shadow:none;aspect-ratio:auto}
+.paper-modern .pdate{font-family:'Instrument Serif',serif;font-style:italic;text-transform:none;letter-spacing:0;font-size:16px}
+.pv-snap,.psnap{width:52%;max-width:200px;aspect-ratio:4/5;object-fit:cover;background:#fff;padding:8px 8px 30px;box-sizing:content-box;border-radius:2px;box-shadow:0 4px 14px rgba(30,30,30,.18);transform:rotate(-3deg);margin-bottom:12px}
+.psnap{display:block;margin:0 auto 16px;width:160px}
+.paper-modern .pchap{text-align:center;border:0}
+.paper-modern .pchap .pnum{display:block}

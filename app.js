@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.48';
+const VERSION = '0.4.50';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1159,8 +1159,8 @@ async function renderPrint(id) {
   const ownP = b.personId && personById(b.personId); html += personEntryPages(ownP, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ownP, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
   if (shownCh.length) html += `<section class="ptoc"><h2>Contents</h2>${shownCh.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}</section>`;
   for (const ch of shownCh) {
-    html += `<h2 class="pchap"><span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`;
-    const ab = ch.personId && personById(ch.personId); html += personEntryPages(ab, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ab, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
+    const ab = ch.personId && personById(ch.personId);
+    html += `<h2 class="pchap">${portraitCls(b) && ab ? await personOval(ab, portraitCls(b, 'p')) : ''}<span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`; html += personEntryPages(ab, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ab, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
     for (const e of ch.entries) html += await article(e);
   }
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
@@ -1171,7 +1171,7 @@ async function renderPrint(id) {
     <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}${bookEnding(b) ? `<section class="pend">${bookEnding(b)}</section>` : ''}</div>`;
   // Page numbers and the book's title in the page margins (shown where the browser supports it: Chrome and Android; iPhone leaves them out).
   const ps = document.createElement('style'); ps.id = 'pagestyle';
-  ps.textContent = `@page{margin:18mm 16mm 20mm;@top-center{content:${JSON.stringify(b.name)};font:9pt 'EB Garamond',serif;letter-spacing:.12em;color:#66625B}@bottom-center{content:counter(page);font:10pt 'EB Garamond',serif;color:#66625B}}@page:first{@top-center{content:none}@bottom-center{content:none}}`;
+  ps.textContent = `@page{margin:18mm 16mm 20mm;@top-center{content:${JSON.stringify(b.name)};font:9pt 'EB Garamond',serif;letter-spacing:.12em;color:#66625B}@bottom-center{content:counter(page);font:10pt 'EB Garamond',serif;color:#66625B}}@page:first{@top-center{content:none}@bottom-center{content:none}}${isHeritage(b) ? '@media print{html,body{background:#E8DFCB!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}' : ''}`;
   document.getElementById('pagestyle')?.remove(); document.head.appendChild(ps);
   window.addEventListener('hashchange', () => ps.remove(), { once: true });
   $app.querySelector('#pr').onclick = () => window.print();
@@ -1524,6 +1524,7 @@ function renderBook(id) {
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
     <p class="lbl" style="margin:12px 0 4px">Headings</p>${headChips(b)}
+    <p class="lbl" style="margin:12px 0 4px">Paper</p>${paperChips(b)}
     <p class="lbl" style="margin:12px 0 4px">Dates on the pages</p>${datesChips(b)}
     ${contentsHtml(L)}
     ${bookIdeasCard(b)}
@@ -1540,6 +1541,7 @@ function renderBook(id) {
   const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
   bindHeadChips(b, () => renderBook(id));
   bindDatesChips(b, () => renderBook(id));
+  bindPaperChips(b, () => renderBook(id));
   $app.querySelector('#addch').onclick = () => newChapterSheet(b);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
   $app.querySelectorAll('[data-sendch]').forEach(x => x.onclick = () => sendChapter(b, x.dataset.sendch));
@@ -1554,10 +1556,14 @@ function renderBook(id) {
 
 // ---------- people ----------
 const GROUPS = [
+  ['Great-grandparents', /great[- ]?grand(ma|pa|mother|father|mum|dad|parent)|great[- ]?(nan|gran)/i],
   ['Parents-in-law', /(mother|father|mum|mom|dad|parent)s?[- ]?in[- ]?law/i],
   ['Brothers & sisters-in-law', /(brother|sister|sibling)s?[- ]?in[- ]?law/i],
   ['Children-in-law', /(son|daughter|child)s?[- ]?in[- ]?law/i],
-  ['Grandparents', /grand(ma|pa|mother|father|mum|dad|parent)|nan|granny|grandad/i],
+  ['Grandparents', /grand(ma|pa|mother|father|mum|dad|parent)|nan|granny|grandad|(^|\s)(ông|bà)(\s|$)/i],
+  ['Aunts & uncles', /aunt|auntie|uncle/i],
+  ['Cousins', /cousin/i],
+  ['Nieces & nephews', /niece|nephew/i],
   ['Parents', /^(mum|mom|mother|dad|father|parent|step)/i],
   ['Partner', /partner|husband|wife|spouse|boyfriend|girlfriend|fianc/i],
   ['Brothers & sisters', /brother|sister|sibling/i],
@@ -1565,6 +1571,7 @@ const GROUPS = [
   ['Grandchildren', /grandson|granddaughter|grandchild/i],
 ];
 function groupOf(p) {
+  if (/great[- ]?grand(son|daughter|child)/i.test(p.relation || '')) return 'Great-grandchildren';
   if (/grandson|granddaughter|grandchild/i.test(p.relation || '')) return 'Grandchildren';
   if (p.isChild && !/in[- ]?law/i.test(p.relation || '')) return 'Children';
   for (const [g, re] of GROUPS) if (re.test(p.relation || '')) return g;
@@ -1654,9 +1661,13 @@ function personSheet(p) {
     <label class="field"><span id="pablab">Who they are</span><textarea id="pabout" rows="3" placeholder="What they’re like, what they do, what makes them them…">${esc(p && p.about || '')}</textarea></label>
     <div id="pmore"><label class="field"><span>How I feel about them</span><textarea id="pfeel" rows="3" placeholder="What they mean to you…">${esc(p && p.feel || '')}</textarea></label>
     <label class="field"><span>Their story</span><textarea id="pstory" rows="3" placeholder="Where they grew up, what they’ve lived through…">${esc(p && p.story || '')}</textarea></label></div>
+    ${S.people.length > 12 ? '<input id="pfam" class="search" type="search" placeholder="Find a name below" autocomplete="off" style="margin:14px 0 0">' : ''}
     <p class="small muted" style="margin:14px 0 6px">Their mum or dad, for the family tree (optional)</p>
     <div class="chips" id="ppar">${[{ id: 'me', name: S.name || 'Me' }, ...S.people.filter(x => !p || x.id !== p.id)].map(x => `<button class="chip" data-par="${x.id}" aria-pressed="${!!(p && (p.parentIds || []).includes(x.id))}">${esc(x.name)}</button>`).join('')}</div>
     <p class="small muted" style="margin:6px 0 0">This puts them under the right branch, like a grandchild under your son.</p>
+    <p class="small muted" style="margin:14px 0 6px">Their children, for the family tree (optional)</p>
+    <div class="chips" id="pkids">${S.people.filter(x => !p || x.id !== p.id).map(x => `<button class="chip" data-kid="${x.id}" aria-pressed="${!!(p && (x.parentIds || []).includes(p.id))}">${esc(x.name)}</button>`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">Handy for grandparents: tick your mum or dad here.</p>
     ${p ? '' : '<div id="pbookwrap"><label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them a childhood book</span></label><p class="small muted" style="margin:0">For Kids mode, and to hand over to them one day.</p></div>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
@@ -1667,6 +1678,9 @@ function personSheet(p) {
     ch.onchange = showBaby; showBaby(); bindBabyFields(el);
     const parents = new Set((p && p.parentIds) || []);
     el.querySelector('#ppar').onclick = (e) => { const c = e.target.closest('[data-par]'); if (!c) return; const on = !parents.has(c.dataset.par); on ? parents.add(c.dataset.par) : parents.delete(c.dataset.par); c.setAttribute('aria-pressed', on); };
+    const kidsSet = new Set(S.people.filter(x => p && (x.parentIds || []).includes(p.id)).map(x => x.id));
+    el.querySelector('#pkids').onclick = (e) => { const c = e.target.closest('[data-kid]'); if (!c) return; const on = !kidsSet.has(c.dataset.kid); on ? kidsSet.add(c.dataset.kid) : kidsSet.delete(c.dataset.kid); c.setAttribute('aria-pressed', on); };
+    const ff = el.querySelector('#pfam'); ff && (ff.oninput = () => { const q = ff.value.trim().toLowerCase(); el.querySelectorAll('#ppar .chip, #pkids .chip').forEach(c => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q) && c.getAttribute('aria-pressed') !== 'true'; }); });
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
@@ -1674,6 +1688,7 @@ function personSheet(p) {
       rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       await DB.put('people', rec);
+      for (const o of S.people) { if (o.id === rec.id) continue; const has = (o.parentIds || []).includes(rec.id), want = kidsSet.has(o.id); if (has !== want) { o.parentIds = want ? [...(o.parentIds || []), rec.id] : o.parentIds.filter(x => x !== rec.id); await DB.put('people', o); } }
       if (!p && ch.checked && el.querySelector('#pbook').checked) { const b = await addBook(name, { personId: rec.id }); if (rec.isChild) { b.chapters = TEMPLATES['A child’s book']; await DB.put('books', b); } }
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
       close(); await load(); route();
