@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.49';
+const VERSION = '0.4.50';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1159,8 +1159,8 @@ async function renderPrint(id) {
   const ownP = b.personId && personById(b.personId); html += personEntryPages(ownP, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ownP, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
   if (shownCh.length) html += `<section class="ptoc"><h2>Contents</h2>${shownCh.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}</section>`;
   for (const ch of shownCh) {
-    html += `<h2 class="pchap"><span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`;
-    const ab = ch.personId && personById(ch.personId); html += personEntryPages(ab, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ab, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
+    const ab = ch.personId && personById(ch.personId);
+    html += `<h2 class="pchap">${portraitCls(b) && ab ? await personOval(ab, portraitCls(b, 'p')) : ''}<span class="pnum">${ch.n}</span>${esc(ch.name)}</h2>`; html += personEntryPages(ab, 'pbody', false).map(x => `<article class="pentry">${x}</article>`).join(''); { const pp = await personPhotoPage(ab, 'pimgs'); if (pp) html += `<article class="pentry">${pp}</article>`; }
     for (const e of ch.entries) html += await article(e);
   }
   if (L.rest.length && L.chapters.some(c => c.entries.length)) html += `<h2 class="pchap">More memories</h2>`;
@@ -1171,7 +1171,7 @@ async function renderPrint(id) {
     <div class="printbook ${bookFontClass(b)}"><section class="pcover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:54px">${esc(b.name)}</div><p class="muted">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `, ${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</section>${html}${bookEnding(b) ? `<section class="pend">${bookEnding(b)}</section>` : ''}</div>`;
   // Page numbers and the book's title in the page margins (shown where the browser supports it: Chrome and Android; iPhone leaves them out).
   const ps = document.createElement('style'); ps.id = 'pagestyle';
-  ps.textContent = `@page{margin:18mm 16mm 20mm;@top-center{content:${JSON.stringify(b.name)};font:9pt 'EB Garamond',serif;letter-spacing:.12em;color:#66625B}@bottom-center{content:counter(page);font:10pt 'EB Garamond',serif;color:#66625B}}@page:first{@top-center{content:none}@bottom-center{content:none}}`;
+  ps.textContent = `@page{margin:18mm 16mm 20mm;@top-center{content:${JSON.stringify(b.name)};font:9pt 'EB Garamond',serif;letter-spacing:.12em;color:#66625B}@bottom-center{content:counter(page);font:10pt 'EB Garamond',serif;color:#66625B}}@page:first{@top-center{content:none}@bottom-center{content:none}}${isHeritage(b) ? '@media print{html,body{background:#E8DFCB!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}' : ''}`;
   document.getElementById('pagestyle')?.remove(); document.head.appendChild(ps);
   window.addEventListener('hashchange', () => ps.remove(), { once: true });
   $app.querySelector('#pr').onclick = () => window.print();
@@ -1524,6 +1524,7 @@ function renderBook(id) {
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
     <p class="lbl" style="margin:12px 0 4px">Headings</p>${headChips(b)}
+    <p class="lbl" style="margin:12px 0 4px">Paper</p>${paperChips(b)}
     <p class="lbl" style="margin:12px 0 4px">Dates on the pages</p>${datesChips(b)}
     ${contentsHtml(L)}
     ${bookIdeasCard(b)}
@@ -1540,6 +1541,7 @@ function renderBook(id) {
   const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
   bindHeadChips(b, () => renderBook(id));
   bindDatesChips(b, () => renderBook(id));
+  bindPaperChips(b, () => renderBook(id));
   $app.querySelector('#addch').onclick = () => newChapterSheet(b);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
   $app.querySelectorAll('[data-sendch]').forEach(x => x.onclick = () => sendChapter(b, x.dataset.sendch));

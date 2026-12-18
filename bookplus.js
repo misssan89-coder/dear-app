@@ -231,7 +231,19 @@ function pageDate(b, e) {
   return `<p class="pdate">${s}</p>`;
 }
 const HEAD_OPTS = [['classic', 'Classic'], ['times', 'Times'], ['dear', 'dear; italic']];
-const bookFontClass = (b) => `bookfont hf-${b.headFont || 'classic'}`;
+const bookFontClass = (b) => `bookfont hf-${b.headFont || 'classic'} paper-${b.paper || 'plain'}`;
+// The paper a book is printed on. Plain: white, photos as they are. Heritage: warm parchment, photos in cream mounts laid out like an old album,
+// people in an oval portrait. Modern: a white album with photos as instant prints, slightly tilted.
+const PAPER_OPTS = [['plain', 'Plain'], ['modern', 'Modern'], ['heritage', 'Heritage']];
+const isHeritage = (b) => b.paper === 'heritage';
+const portraitCls = (b, base) => b.paper === 'heritage' ? base + 'oval' : b.paper === 'modern' ? base + 'snap' : '';
+const paperChips = (b) => `<div class="chips" id="bpaper" role="group" aria-label="Paper">${PAPER_OPTS.map(([k, t]) => `<button class="chip" data-pp="${k}" aria-pressed="${(b.paper || 'plain') === k}">${t}</button>`).join('')}</div>`;
+function bindPaperChips(b, after) {
+  const box = $app.querySelector('#bpaper'); if (!box) return;
+  box.onclick = async (ev) => { const c = ev.target.closest('[data-pp]'); if (!c) return; b.paper = c.dataset.pp; await DB.put('books', b); after(); };
+}
+// A person's picture (the first photo in their file) on their chapter opener: an oval portrait on Heritage, an instant print on Modern.
+async function personOval(p, cls) { const ph = await personPhotos(p); return ph.length ? `<img class="${cls}" src="${await mediaUrl(ph[0])}" alt="">` : ''; }
 const headChips = (b) => `<div class="chips" id="bhead" role="group" aria-label="Heading style">${HEAD_OPTS.map(([k, t]) => `<button class="chip" data-hf="${k}" aria-pressed="${(b.headFont || 'classic') === k}" style="${k === 'classic' ? "font-family:'EB Garamond',serif;font-size:17px" : k === 'times' ? 'font-family:Tinos,serif;font-size:16px' : "font-family:'Instrument Serif',serif;font-style:italic;font-size:17px"}">${t}</button>`).join('')}</div>`;
 function bindHeadChips(b, after) {
   const box = $app.querySelector('#bhead'); if (!box) return;
@@ -284,7 +296,8 @@ async function renderPreview(id) {
     return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${await placedHTML(e, await DB.mediaFor(e.id), 'pv-body', 'pv-imgs', first)}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
   };
   for (const c of shown) {
-    pages.push(`<div class="pv-chap"><span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
+    const chP = c.personId && personById(c.personId), oval = portraitCls(b) && chP ? await personOval(chP, portraitCls(b, 'pv-')) : '';
+    pages.push(`<div class="pv-chap">${oval}<span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
     const ab = c.personId && personById(c.personId), ps = personEntryPages(ab, 'pv-body', true); pages.push(...ps); { const pp = await personPhotoPage(ab, 'pv-imgs'); if (pp) pages.push(pp); }
     for (const [k, e] of c.entries.entries()) pages.push(await entryPage(e, k === 0 && !ps.length));
   }
@@ -301,6 +314,7 @@ async function renderPreview(id) {
     <div class="pv-stage"><div class="pv-page ${bookFontClass(b)}" id="pvp"></div></div>
     <div class="row pv-nav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><span class="small muted" id="pvn" style="flex:1;text-align:center"></span><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Headings</p><div style="display:flex;justify-content:center">${headChips(b)}</div>
+    <p class="lbl" style="text-align:center;margin:10px 0 4px">Paper</p><div style="display:flex;justify-content:center">${paperChips(b)}</div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Dates on the pages</p><div style="display:flex;justify-content:center">${datesChips(b)}</div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">The last page</p>${endingChips(b)}
     <div class="chips" style="justify-content:center;margin:8px 0"><button class="chip" data-go="#/book/${b.id}">Change what’s in it</button><button class="chip" id="pvarr">Arrange chapters</button></div>
@@ -319,6 +333,7 @@ async function renderPreview(id) {
   bindHeadChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   bindEndingChips(b, async () => { await renderPreview(id); const n = $app.querySelector('#pvnext'); for (let k = 0; k < 400 && !n.disabled; k++) n.click(); });
   bindDatesChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
+  bindPaperChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   let sx = null;
   page.addEventListener('pointerdown', (e) => { sx = e.clientX; });
   page.addEventListener('pointerup', (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); });
