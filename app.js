@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -364,7 +364,7 @@ function tabs(active) {
   if (S.childrenOn && !S.teen && children().length) t.push(['kids', 'Kids', 'mic']);
   return `<nav class="tabs" aria-label="Main">${t.map(([k, l, ic]) =>
     `<button data-go="#/${k}" ${active === k ? 'aria-current="page"' : ''}>${icon(ic || k)}<span>${l}</span></button>`).join('')}</nav>
-    ${active === 'home' ? '' : `<button class="fab" data-go="#/write/new" aria-label="Write a new memory">${icon('plus', 26)}</button>`}`;
+    ${active === 'home' ? '' : active === 'people' ? `<button class="fab" data-quickperson aria-label="Add a person">${icon('plus', 26)}</button>` : `<button class="fab" data-go="#/write/new" aria-label="Write a new memory">${icon('plus', 26)}</button>`}`;
 }
 function header(title, opts = {}) {
   return `<div class="top">${opts.back ? `<button class="back" data-back>${icon('back')}<span>${esc(opts.back)}</span></button>` : `<span>${wordmark()}</span>`}
@@ -376,6 +376,7 @@ function header(title, opts = {}) {
 document.addEventListener('click', (e) => {
   const g = e.target.closest('[data-go]');
   if (g) { e.preventDefault(); go(g.dataset.go); return; }
+  if (e.target.closest('[data-quickperson]')) { e.preventDefault(); quickPersonSheet(); return; }
   if (e.target.closest('[data-back]')) { e.preventDefault(); history.length > 1 ? history.back() : go('#/home'); }
 });
 
@@ -1803,6 +1804,37 @@ function birthCard(p) {
 function birthPanel(p) {
   const f = birthFacts(p); if (!f.length) return '';
   return `<div class="birthpanel">${f.map(([k, x]) => `<p>${k ? `<span class="muted">${k}</span> ` : ''}${esc(x)}</p>`).join('')}</div>`;
+}
+// The + on People: a name and who they are, in two taps. "Add another" keeps the sheet open for adding a whole family quickly.
+const QUICK_RELS = ['Mum', 'Dad', 'Partner', 'Son', 'Daughter', 'Brother', 'Sister', 'Grandma', 'Grandad', 'Aunt', 'Uncle', 'Cousin', 'Friend'];
+function quickPersonSheet() {
+  sheet(`<h2 style="margin:0 0 10px">${H('Add a person')}</h2>
+    <input class="search" id="qpn" placeholder="Their name" autocomplete="off" style="margin:0">
+    <p class="small muted" style="margin:12px 0 6px">Who they are to you</p>
+    <div class="chips" id="qpr">${QUICK_RELS.map(r => `<button class="chip" data-r="${r}" aria-pressed="false">${r}</button>`).join('')}</div>
+    <input class="search" id="qpo" placeholder="Or type it, e.g. Mum’s sister, Godmother" autocomplete="off" style="margin:8px 0 0">
+    <div class="row" style="margin-top:16px"><button class="btn ghost" id="qpmore">Add another</button><button class="btn" id="qpadd">Add</button></div>
+    <div style="text-align:center;margin-top:8px"><button class="link small" id="qpfull">More details (birthday, their pages)</button></div>
+    <p class="small muted" id="qpdone" style="text-align:center;margin:8px 0 0"></p>`, (el, close) => {
+    let rel = '', added = [];
+    const bg = el.parentElement; bg.addEventListener('click', (ev) => { if (ev.target === bg && added.length) setTimeout(route, 0); }); // tapping outside after "Add another" shows the new people
+    const nm = el.querySelector('#qpn'); setTimeout(() => nm.focus(), 50);
+    el.querySelector('#qpr').onclick = (ev) => { const c = ev.target.closest('[data-r]'); if (!c) return; rel = rel === c.dataset.r ? '' : c.dataset.r; el.querySelectorAll('#qpr [data-r]').forEach(x => x.setAttribute('aria-pressed', x.dataset.r === rel)); el.querySelector('#qpo').value = ''; };
+    el.querySelector('#qpo').oninput = (ev) => { if (ev.target.value.trim()) { rel = ''; el.querySelectorAll('#qpr [data-r]').forEach(x => x.setAttribute('aria-pressed', 'false')); } };
+    const save = async () => {
+      const name = nm.value.trim(); if (!name) { toast('Type their name first'); nm.focus(); return null; }
+      const relation = rel || el.querySelector('#qpo').value.trim();
+      const p = { id: uid(), name, relation, birthday: '', isChild: /^(son|daughter)$/i.test(relation), parentIds: [], color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
+      await DB.put('people', p); await load(); added.push(name); return p;
+    };
+    el.querySelector('#qpadd').onclick = async () => { const p = await save(); if (!p) return; close(); toast(`${p.name} added`); route(); };
+    el.querySelector('#qpmore').onclick = async () => {
+      const p = await save(); if (!p) return;
+      nm.value = ''; el.querySelector('#qpo').value = ''; rel = ''; el.querySelectorAll('#qpr [data-r]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+      el.querySelector('#qpdone').textContent = 'Added: ' + added.join(', '); nm.focus();
+    };
+    el.querySelector('#qpfull').onclick = () => { const n = nm.value.trim(), r = rel || el.querySelector('#qpo').value.trim(); close(); personSheet(); setTimeout(() => { const a = document.querySelector('#pn'), b = document.querySelector('#pr'); if (a) a.value = n; if (b) b.value = r; }, 30); };
+  });
 }
 function personSheet(p) {
   sheet(`<h2>${H(p ? 'Edit ' + p.name : 'Add a person')}</h2>
