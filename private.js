@@ -111,8 +111,8 @@ async function privateWriter(id) {
   q('#done').onclick = async () => { clearTimeout(t); await save(); go('#/private'); };
   const del = q('#del');
   del && (del.onclick = async () => {
-    if (!(await confirmSheet('Delete this private entry?', 'It will be gone for good. This can’t be undone.', 'Delete', true))) return;
-    clearTimeout(t); await DB.del('entries', rec.id); toast('Deleted'); go('#/private');
+    if (!(await confirmSheet('Delete this private entry?', 'You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true))) return;
+    clearTimeout(t); await trashEntry(rec.id); toast('Moved to Recently deleted'); go('#/private');
   });
   if (id === 'new') setTimeout(() => q('#body').focus(), 50);
 }

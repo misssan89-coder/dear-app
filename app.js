@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.50';
+const VERSION = '0.4.51';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -175,7 +175,7 @@ async function load() {
   S.books = books.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
   S.people = people.sort((a, b) => a.name.localeCompare(b.name));
   S.name = await DB.getMeta('name', '');
-  S.lastExport = await DB.getMeta('lastExport', null);
+  S.lastExport = await DB.getMeta('lastExport', null); S.exportSnooze = await DB.getMeta('exportSnooze', null);
   S.driveOn = await DB.getMeta('driveOn', false); S.driveLast = await DB.getMeta('driveLast', null);
   S.onboarded = await DB.getMeta('onboarded', false);
   S.goals = await DB.getMeta('goals', []);
@@ -223,7 +223,8 @@ async function route() {
     case 'people': return renderPeople(arg);
     case 'person': return renderPerson(arg);
     case 'write': return renderWriter(arg);
-    case 'settings': return renderSettings();
+    case 'settings': return renderSettings(arg);
+    case 'trash': return renderTrash();
     case 'mood': return renderMoods();
     case 'dates': return renderDates();
     case 'review': return renderReview(+arg || new Date().getFullYear());
@@ -372,7 +373,9 @@ function renderHome() {
   const prompt = PROMPTS[Math.floor(Date.now() / 86400000) % PROMPTS.length];
   const bdays = S.people.filter(p => p.birthday && p.birthday.slice(5) === md);
   const needsInstall = !isStandalone();
-  const exportOld = S.entries.length > 0 && (!S.lastExport || (Date.now() - new Date(S.lastExport)) > 14 * 86400000);
+  // A gentle nudge to keep a copy somewhere else: after 14 days without one (or never, once there are 3 memories), unless Drive is backing up. "Later" hides it for a week.
+  const sinceCopy = S.lastExport ? Math.floor((Date.now() - new Date(S.lastExport)) / 86400000) : null;
+  const exportOld = !S.driveOn && (sinceCopy === null ? S.entries.length >= 3 : sinceCopy >= 14) && !(S.exportSnooze && Date.now() - new Date(S.exportSnooze) < 7 * 86400000);
   $app.innerHTML = `<main class="screen">
     ${header('')}
     <div class="row homehi" style="align-items:flex-end;gap:10px;margin-bottom:18px"><span style="flex:1;min-width:0"><p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
@@ -393,12 +396,13 @@ function renderHome() {
     ${kidsCard()}
     ${openLettersCard()}
     ${onThisDay.length ? `<p class="lbl">On this day</p>${onThisDay.map(entryCard).join('')}` : ''}
-    <p class="lbl">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0">· swipe left to hide</span>' : ''}</p>
-    <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="sr" data-hide="${e.id}">Hide from Lately</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
+    <p class="lbl" style="display:flex;align-items:center">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0;margin-left:4px">· swipe left to hide</span><button class="link small" id="tidyl" style="margin-left:auto;text-transform:none;letter-spacing:0;min-height:32px">Edit</button>' : ''}</p>
+    <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="tidybtn" data-hide="${e.id}" aria-label="Hide from Lately">Hide</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
-    ${exportOld ? `<p class="small muted" style="margin-top:16px">Last copy exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. <button class="link small" data-go="#/settings" style="font-size:13px;min-height:32px">Export</button></p>` : ''}
+    ${exportOld ? `<div class="note" id="copynote" style="margin-top:18px"><b>Keep a copy safe.</b> Your ${S.entries.length} memories are only on this phone. ${sinceCopy === null ? 'You haven’t saved a copy yet.' : `Your last copy was ${sinceCopy} days ago.`}<div class="row" style="margin-top:10px"><button class="btn ghost" id="copylater" style="min-height:40px">Later</button><button class="btn" data-go="#/settings/export" style="min-height:40px">Save a copy</button></div></div>` : ''}
   </main>${tabs('home')}`;
   hydrateThumbs();
+  const cl = $app.querySelector('#copylater'); cl && (cl.onclick = async () => { S.exportSnooze = new Date().toISOString(); await DB.setMeta('exportSnooze', S.exportSnooze); $app.querySelector('#copynote').remove(); });
   // Hiding only tidies the Lately list. The memory stays in Journal, books and everywhere else.
   const hideOne = async (id) => {
     S.hiddenLately = [...new Set([...(S.hiddenLately || []), id])];
@@ -406,6 +410,7 @@ function renderHome() {
     toast('Hidden from Lately. It’s still in your Journal.');
   };
   const lat = $app.querySelector('#lately');
+  const tl = $app.querySelector('#tidyl'); tl && (tl.onclick = () => { const on = lat.classList.toggle('tidy'); tl.textContent = on ? 'Done' : 'Edit'; });
   lat.onclick = (ev) => { const b = ev.target.closest('[data-hide]'); if (b) { ev.stopPropagation(); hideOne(b.dataset.hide); } };
   // Swipe a card left to hide it. Up and down still scroll the page.
   let sw = null, justSwiped = 0;
@@ -495,8 +500,8 @@ function drawEntries() {
   q('#pkgo') && (q('#pkgo').onclick = () => toBookSheet([...pick], (book) => { calState.pick = null; go('#/book/' + book.id); }));
   // Swipe a memory left to delete it, after a check.
   if (!pick) swipeRows(q('#list'), '[data-esw]', async (row, back) => {
-    if (!(await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. This can’t be undone.', 'Delete', true))) return back();
-    await deleteEntry(row.dataset.esw); await load(); toast('Memory deleted'); draw();
+    if (!(await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true))) return back();
+    await trashEntry(row.dataset.esw); await load(); toast('Moved to Recently deleted'); draw();
   });
   if (pick) q('#list').onclick = (e) => { const r = e.target.closest('[data-pk]'); if (!r) return; const on = !pick.has(r.dataset.pk); on ? pick.add(r.dataset.pk) : pick.delete(r.dataset.pk); r.setAttribute('aria-pressed', on); count(); };
   draw();
@@ -758,8 +763,8 @@ async function renderLetter(arg) {
   await redraw();
   q('#lvoices').onclick = async (ev) => {
     const b = ev.target.closest('[data-rm]'); if (!b) return;
-    if (!(await confirmSheet('Delete this voice note?', 'It will be removed from this letter. This can’t be undone.', 'Delete', true))) return;
-    await DB.del('media', b.dataset.rm); await redraw();
+    if (!(await confirmSheet('Delete this voice note?', 'It will be taken out of this letter. You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true))) return;
+    await trashMedia([b.dataset.rm], { keepEntry: true }); await redraw();
     if (!l.body.trim() && !nVoice) { await DB.del('entries', l.id); const sv = q('#saved'); if (sv) sv.textContent = ''; }
   };
   let lrec = null;
@@ -1330,8 +1335,8 @@ async function renderWriter(arg) {
     writer.media.push(m); writer.placeNew(m.id); await ensureSaved(); await DB.put('media', m); await saveEntry(e); drawMedia(); markSaved(); toast('Doodle added');
   }));
   q('#del') && (q('#del').onclick = async () => {
-    if (await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. This can’t be undone.', 'Delete', true)) {
-      await deleteEntry(e.id); writer = null; await load(); toast('Memory deleted'); go('#/home');
+    if (await confirmSheet('Delete this memory?', 'It will be removed from every book, with its photos and voice notes. You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true)) {
+      await trashEntry(e.id); writer = null; await load(); toast('Moved to Recently deleted'); go('#/home');
     }
   });
   drawMedia();
@@ -1353,7 +1358,7 @@ async function drawMedia() {
     el.src = u;
   }
   if (writer.buildFlow) await writer.buildFlow(); // photos sit inside the writing
-  const removeOne = async (id) => { await DB.del('media', id); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
+  const removeOne = async (id) => { await trashMedia([id], { keepEntry: true }); if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } writer.media = writer.media.filter(m => m.id !== id); drawMedia(); };
   const flow = $app.querySelector('#flow');
   box.onclick = flow.onclick = async (ev) => {
     const pl = ev.target.closest('[data-place]');
@@ -1364,7 +1369,7 @@ async function drawMedia() {
     if (sp) { const m = writer.media.find(x => x.id === sp.dataset.spk); speakerSheet(m, () => drawMedia()); return; }
     const b = ev.target.closest('[data-rm]'); if (!b) return;
     const isPhoto = (writer.media.find(m => m.id === b.dataset.rm) || {}).kind === 'photo';
-    if (!(await confirmSheet(isPhoto ? 'Remove this photo?' : 'Delete this voice note?', 'It will be removed from this memory and from this phone. This can’t be undone.', 'Delete', true))) return;
+    if (!(await confirmSheet(isPhoto ? 'Remove this photo?' : 'Delete this voice note?', 'It will be taken out of this memory. You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true))) return;
     await removeOne(b.dataset.rm);
   };
 }
@@ -1505,7 +1510,7 @@ function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const person = b.personId ? personById(b.personId) : null;
-  const card = (e, ch) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + `<div class="vswipe" data-tsw="${e.id}" data-ch="${esc(ch || '')}"><span class="vunder" aria-hidden="true">Take out</span>${entryCard(e, { noDate: bookDates(b) === 'none' })}</div>`; };
+  const card = (e, ch) => { const a = person && person.birthday ? ageOn(person.birthday, e.date) : null; return (a !== null && a >= 0 ? `<p class="small muted" style="margin:14px 0 4px">Age ${a}</p>` : '') + `<div class="vswipe" data-tsw="${e.id}" data-ch="${esc(ch || '')}"><span class="vunder" aria-hidden="true">Take out</span>${entryCard(e, { noDate: bookDates(b) === 'none' })}<button class="tidybtn" data-takeout="${e.id}" data-ch="${esc(ch || '')}">Take out</button></div>`; };
   let body = '';
   if (L.chapters.length) {
     L.chapters.forEach((ch, i) => {
@@ -1528,7 +1533,7 @@ function renderBook(id) {
     <p class="lbl" style="margin:12px 0 4px">Dates on the pages</p>${datesChips(b)}
     ${contentsHtml(L)}
     ${bookIdeasCard(b)}
-    ${list.length ? '<p class="small muted" style="margin:14px 0 0">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</p>' : ''}
+    ${list.length ? '<p class="small muted" style="margin:14px 0 0;display:flex;gap:8px;align-items:center"><span style="flex:1">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</span><button class="link small" id="tidyb" style="min-height:32px">Edit</button></p>' : ''}
     ${list.length || L.chapters.length ? `<div class="${bookFontClass(b)}">${body}</div>` : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
     <div style="margin-top:28px;text-align:center"><button class="link small" id="rmbook" style="color:#8A3B2E">${b.personId && personById(b.personId) && !personById(b.personId).isChild ? `Turn into a chapter instead` : 'Remove this book'}</button></div>
   </main>${tabs('books')}`;
@@ -1546,6 +1551,8 @@ function renderBook(id) {
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
   $app.querySelectorAll('[data-sendch]').forEach(x => x.onclick = () => sendChapter(b, x.dataset.sendch));
   bindBookIdeasCard($app, b);
+  const tb = $app.querySelector('#tidyb'); tb && (tb.onclick = () => { const on = $app.querySelector('main').classList.toggle('tidy'); tb.textContent = on ? 'Done' : 'Edit'; });
+  $app.querySelectorAll('[data-takeout]').forEach(x => x.onclick = async (ev) => { ev.stopPropagation(); const msg = await takeOut(b, x.dataset.takeout, x.dataset.ch || null); await load(); toast(msg); route(); });
   swipeRows($app.querySelector('main'), '[data-tsw]', async (row, back) => {
     const msg = await takeOut(b, row.dataset.tsw, row.dataset.ch || null);
     await load(); toast(msg); route();
@@ -1696,12 +1703,8 @@ function personSheet(p) {
     const d = el.querySelector('[data-del]');
     d && (d.onclick = async () => {
       close();
-      if (!(await confirmSheet(`Remove ${p.name}?`, 'They’re removed from People. Memories and their book stay.', 'Remove', true))) return;
-      for (const e of S.entries.filter(x => (x.peopleIds || []).includes(p.id))) { e.peopleIds = e.peopleIds.filter(id => id !== p.id); await saveEntry(e); }
-      for (const b of S.books.filter(b => b.personId === p.id)) { b.personId = null; await DB.put('books', b); }
-      for (const o of S.people.filter(o => (o.parentIds || []).includes(p.id))) { o.parentIds = o.parentIds.filter(x => x !== p.id); await DB.put('people', o); }
-      for (const m of await DB.mediaFor(personFileKey(p.id))) await DB.del('media', m.id);
-      await DB.del('people', p.id); await load(); go('#/people');
+      if (!(await confirmSheet(`Remove ${p.name}?`, 'They’re removed from People. Memories and their book stay. You can put them back from Recently deleted in Settings for 30 days.', 'Remove', true))) return;
+      await trashPerson(p); await load(); toast('Moved to Recently deleted'); go('#/people');
     });
   });
 }
@@ -1764,7 +1767,7 @@ async function renderPerson(id) {
         <button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove from ${esc(p.name)}’s file</button>`, (el, close) => {
         el.querySelector('[data-x]').onclick = close;
         el.querySelector('[data-first]').onclick = async () => { const first = ph[0]; if (first && first.id !== m.id) { m.createdAt = new Date(new Date(first.createdAt || Date.now()).getTime() - 1000).toISOString(); await DB.put('media', m); } close(); drawPF(); };
-        el.querySelector('[data-del]').onclick = async () => { close(); if (!(await confirmSheet('Remove this photo?', `It’s taken out of ${p.name}’s file.`, 'Remove', true))) return; await DB.del('media', m.id); const av = $app.querySelector('#pavatar'); if (av) av.textContent = p.name[0] || '?'; drawPF(); };
+        el.querySelector('[data-del]').onclick = async () => { close(); if (!(await confirmSheet('Remove this photo?', `It’s taken out of ${p.name}’s file. You can put it back from Recently deleted for 30 days.`, 'Remove', true))) return; await trashMedia([m.id]); const av = $app.querySelector('#pavatar'); if (av) av.textContent = p.name[0] || '?'; drawPF(); };
       });
     });
   };
@@ -1926,7 +1929,7 @@ async function importDayOne(file) {
   } catch (err) { close(); toast(err.message); }
 }
 
-async function renderSettings() {
+async function renderSettings(arg) {
   S.hasVault = !!(await DB.getMeta('privateVault', null));
   const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
   const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
@@ -1949,6 +1952,7 @@ async function renderSettings() {
     <div class="note" style="margin-top:10px">${S.driveOn ? '<b>Saved on this phone, with a locked copy in your Google Drive.</b> Exporting now and then still gives you a copy you can open on any computer.</div>' : `<b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so export a copy now and then and keep it in iCloud Drive or Google Drive.</div>`}
     <button class="btn block" style="margin-top:14px" id="export">Export everything</button>
     <p class="small muted" style="margin:6px 0 0">One .zip file: every memory as plain text, the original photos and recordings, and a file dear; can restore from. It opens on any computer.</p>
+    <button class="list-row card" data-go="#/trash" style="width:100%;margin-top:14px;padding:0 16px;text-align:left"><span>Recently deleted<br><span class="small muted">Put back anything deleted in the last 30 days</span></span><span>→</span></button>
     <button class="btn ghost block" style="margin-top:14px" id="check">Practise a restore</button>
     <p class="small muted" style="margin:6px 0 0">Choose an export file. dear; checks every memory and photo opens, without changing anything.</p>
     <input type="file" id="chkfile" accept=".zip,application/zip" class="sr">
@@ -1991,6 +1995,7 @@ async function renderSettings() {
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>`;
   const q = (s) => $app.querySelector(s);
+  if (arg === 'export') { const x = q('#export'); x.scrollIntoView({ block: 'center' }); x.classList.add('glow'); }
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };

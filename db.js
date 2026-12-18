@@ -1,7 +1,7 @@
 // dear; — on-device storage (IndexedDB). Nothing here ever leaves the phone.
 const DB = (() => {
-  const NAME = 'dear', VERSION = 1;
-  const STORES = ['entries', 'media', 'books', 'people', 'meta'];
+  const NAME = 'dear', VERSION = 2;
+  const STORES = ['entries', 'media', 'books', 'people', 'meta', 'trash'];
   let dbp = null;
 
   function open() {
@@ -20,6 +20,7 @@ const DB = (() => {
         }
         if (!db.objectStoreNames.contains('books')) db.createObjectStore('books', { keyPath: 'id' });
         if (!db.objectStoreNames.contains('people')) db.createObjectStore('people', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('trash')) db.createObjectStore('trash', { keyPath: 'id' }); // Recently deleted (trash.js)
         if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
       };
       req.onsuccess = () => resolve(req.result);

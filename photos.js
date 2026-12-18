@@ -3,22 +3,8 @@
 
 let albumPick = null; // a Set of photo ids while choosing photos to delete
 
-// Deletes photos for good. A memory left with nothing in it at all (no words, mood, photos or voice) goes too.
-async function deletePhotos(ids) {
-  const touched = new Set();
-  for (const id of ids) {
-    const m = await DB.get('media', id); if (!m) continue;
-    touched.add(m.entryId);
-    await DB.del('media', id);
-    if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
-  }
-  for (const eid of touched) {
-    const e = await DB.get('entries', eid); if (!e) continue;
-    const left = await DB.mediaFor(eid);
-    if (!left.length && !(e.title || '').trim() && !(e.body || '').trim() && !e.mood) await DB.del('entries', eid);
-  }
-  await load();
-}
+// Moves photos or voice notes to Recently deleted (trash.js). A memory left with nothing in it at all goes with them, and comes back with them.
+async function deletePhotos(ids) { await trashMedia(ids); await load(); }
 
 async function drawPhotos() {
   const body = $app.querySelector('#jbody');
@@ -38,7 +24,7 @@ async function drawPhotos() {
   q('#pall') && (q('#pall').onclick = () => { albumPick = new Set(items.map(m => m.id)); drawPhotos(); });
   q('#pdel') && (q('#pdel').onclick = async () => {
     const n = albumPick.size;
-    if (!(await confirmSheet(`Delete ${n} photo${n === 1 ? '' : 's'}?`, `${n === 1 ? 'It' : 'They'}’ll be removed from ${n === 1 ? 'its memory' : 'their memories'} and from this phone. The words you wrote stay. This can’t be undone.`, 'Delete', true))) return;
+    if (!(await confirmSheet(`Delete ${n} photo${n === 1 ? '' : 's'}?`, `${n === 1 ? 'It' : 'They'}’ll be taken out of ${n === 1 ? 'its memory' : 'their memories'}. The words you wrote stay. You can put ${n === 1 ? 'it' : 'them'} back from Recently deleted in Settings for 30 days.`, 'Delete', true))) return;
     await deletePhotos([...albumPick]); albumPick = null; toast(`${n} photo${n === 1 ? '' : 's'} deleted`); drawPhotos();
   });
   q('.album').onclick = (e) => {
@@ -72,7 +58,7 @@ function photoViewer(items, index, opts = {}) {
     const s = e.target.closest('[data-step]'); if (s) return step(+s.dataset.step);
     if (e.target.closest('[data-open]')) { const id = items[index].entryId; close(); go('#/write/' + id); return; }
     if (e.target.closest('[data-del]')) {
-      if (!(await confirmSheet('Delete this photo?', 'It’ll be removed from its memory and from this phone. This can’t be undone.', 'Delete', true))) return;
+      if (!(await confirmSheet('Delete this photo?', 'It’ll be taken out of its memory. You can put it back from Recently deleted in Settings for 30 days.', 'Delete', true))) return;
       const m = items[index];
       if (opts.deleteOne) await opts.deleteOne(m); else await deletePhotos([m.id]);
       items.splice(index, 1);

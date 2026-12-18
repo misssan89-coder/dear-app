@@ -567,3 +567,11 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .psnap{display:block;margin:0 auto 16px;width:160px}
 .paper-modern .pchap{text-align:center;border:0}
 .paper-modern .pchap .pnum{display:block}
+
+/* Recently deleted, and the button the Home copy reminder points to */
+.tdot{width:52px;height:52px;border-radius:8px;background:var(--linen);display:flex;align-items:center;justify-content:center;flex:none;font-size:20px}
+.btn.glow{box-shadow:0 0 0 4px rgba(169,155,143,.45)}
+/* Edit mode: a visible button for every swipe action (Lately "Hide", a book's "Take out"). Hidden but readable by screen readers until Edit is tapped. */
+.tidybtn{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0}
+.tidy .tidybtn{clip:auto;width:auto;height:32px;overflow:visible;top:10px;right:10px;z-index:3;padding:0 12px;border-radius:16px;border:1px solid var(--linen);background:var(--white);color:var(--ink);font-size:13px}
+.vswipe{position:relative}
