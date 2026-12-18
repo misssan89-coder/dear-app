@@ -2,17 +2,20 @@
 'use strict';
 
 const TREE = { W: 136, H: 60, GAP: 16, ROW: 120 };
-const GEN_OF = { Grandparents: -2, Parents: -1, 'Parents-in-law': -1, 'Brothers & sisters-in-law': 0, 'Children-in-law': 1, Partner: 0, 'Brothers & sisters': 0, Children: 1, Grandchildren: 2 };
+const GEN_OF = { 'Great-grandparents': -3, 'Aunts & uncles': -1, Cousins: 0, 'Nieces & nephews': 1, 'Great-grandchildren': 3, Grandparents: -2, Parents: -1, 'Parents-in-law': -1, 'Brothers & sisters-in-law': 0, 'Children-in-law': 1, Partner: 0, 'Brothers & sisters': 0, Children: 1, Grandchildren: 2 };
 const GEN_NAME = { '-3': 'Great-grandparents', '-2': 'Grandparents', '-1': 'Parents', '0': 'Your generation', '1': 'Children', '2': 'Grandchildren', '3': 'Great-grandchildren' };
 
 // Works out who sits where. Generations come from "who they are to you", or from the parents set on a person.
-function treeLayout() {
+// Which side of the family someone is on, from words like "mum's side", "maternal", "ngoại" (mum's side) or "nội" (dad's side).
+const sideOf = (rel) => /mum|mom|mother|maternal|ngoại|ngoai/i.test(rel || '') ? 'mum' : /dad|father|paternal|nội|noi/i.test(rel || '') ? 'dad' : '';
+function treeLayout(only) {
   const nodes = new Map();
   nodes.set('me', { id: 'me', name: S.name || 'You', relation: 'You', gen: 0, parents: [], me: true });
   const others = [];
   for (const p of S.people) {
+    if (only && !only.has(p.id)) continue;
     const g = groupOf(p);
-    const n = { id: p.id, name: p.name, relation: p.relation || '', color: p.color, gen: GEN_OF[g] ?? null, parents: (p.parentIds || []).filter(id => id !== p.id && (id === 'me' || personById(id))), group: g };
+    const n = { id: p.id, name: p.name, relation: p.relation || '', color: p.color, gen: GEN_OF[g] ?? null, parents: (p.parentIds || []).filter(id => id !== p.id && (id === 'me' || personById(id)) && (!only || id === 'me' || only.has(id))), group: g };
     n.manual = n.parents.length > 0;
     nodes.set(p.id, n);
   }
@@ -30,6 +33,15 @@ function treeLayout() {
     // Your partner's side: their mum and dad sit above them, and their brothers and sisters share those parents.
     if (n.group === 'Partner' || n.group === 'Brothers & sisters-in-law') n.parents = inlaws.slice();
   }
+  // Grandparents sit above your mum or dad. Their side comes from the words you used ("Grandma, mum's side"); with only one parent added there's no need.
+  const mumN = parentsGroup.map(id => nodes.get(id)).find(n => /mum|mom|mother|^m[aẹe]$/i.test(n.relation)), dadN = parentsGroup.map(id => nodes.get(id)).find(n => /dad|father|^b[aố]$|^cha$/i.test(n.relation));
+  const sideParent = (rel) => { const s = sideOf(rel); if (s === 'mum' && mumN) return mumN; if (s === 'dad' && dadN) return dadN; return parentsGroup.length === 1 ? nodes.get(parentsGroup[0]) : null; };
+  for (const g of ofGroup('Grandparents')) { const t = sideParent(g.relation); if (t && !t.manual && !t.parents.includes(g.id)) t.parents.push(g.id); }
+  // Aunts and uncles share those grandparents; nieces and nephews sit under your only brother or sister.
+  const gpOn = (s) => ofGroup('Grandparents').filter(g => sideOf(g.relation) === s || (!sideOf(g.relation) && parentsGroup.length === 1)).map(g => g.id);
+  for (const n of ofGroup('Aunts & uncles')) if (!n.parents.length) n.parents = gpOn(sideOf(n.relation));
+  const sibs = ofGroup('Brothers & sisters');
+  for (const n of ofGroup('Nieces & nephews')) if (!n.parents.length && sibs.length === 1) n.parents = [sibs[0].id];
   // A parent set by hand decides the generation (one below the parent), so a grandchild sits under the right child.
   for (let pass = 0; pass < 8; pass++) {
     for (const n of nodes.values()) {
@@ -63,8 +75,15 @@ function treeLayout() {
         if (partners.includes(n.id) && it) n.want = me.x + 1;
         // Your own brothers and sisters stand on your side, your partner's on theirs.
         if (n.group === 'Brothers & sisters') n.want -= step * 0.6;
-        if (n.group === 'Brothers & sisters-in-law' && partners.length) n.want = nodes.get(partners[0]).x + step * 0.6;
+        if (n.group === 'Aunts & uncles') n.want += sideOf(n.relation) === 'dad' ? step * 0.6 : -step * 0.6;
       }
+      // Keep couples together: your partner right beside you, their family to their right, your mum and dad side by side.
+      const mine = row.filter(n => n.me)[0];
+      if (mine) for (const n of row) if (partners.includes(n.id)) n.want = mine.want + step * 0.5;
+      const pw = row.filter(n => partners.includes(n.id)).map(n => n.want);
+      if (pw.length) for (const n of row) if (n.group === 'Brothers & sisters-in-law') n.want = Math.max(...pw) + step * 0.6;
+      if (row.some(n => n.group === 'Parents-in-law')) { const rest = row.filter(n => n.group !== 'Parents-in-law').map(n => n.want); const m = rest.length ? Math.max(...rest) : 0; for (const n of row) if (n.group === 'Parents-in-law') n.want = Math.max(n.want, m + step); }
+      if (mumN && dadN && g === -1 && !mumN.manual && !dadN.manual) { const mid = (mumN.want + dadN.want) / 2; mumN.want = Math.min(mumN.want, mid - 0.01); dadN.want = Math.max(dadN.want, mid + 0.01); }
       resolve(row);
     }
   }
@@ -85,6 +104,8 @@ function treeLayout() {
   return { all, nodes, labels, partners };
 }
 
+// Brothers and sisters share one crossbar; different families get their crossbars at slightly different heights so lines don't merge.
+const lane = (n) => { const k = [...n.parents].sort().join(','); let h = 0; for (const ch of k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return n.me ? 0.5 : [0.5, 0.38, 0.62][h % 3]; };
 function treeSvg(L) {
   const { W, H } = TREE;
   const at = new Map(L.all.map(n => [n.id, n]));
@@ -96,7 +117,7 @@ function treeSvg(L) {
     const sameRow = ps.every(p => p.y === ps[0].y);
     const from = sameRow ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
     for (const f of from) {
-      const y1 = f.y + H / 2 + (sameRow && ps.length > 1 ? -H / 2 : 0), y2 = n.y - H / 2, my = (y1 + y2) / 2;
+      const y1 = f.y + H / 2 + (sameRow && ps.length > 1 ? -H / 2 : 0), y2 = n.y - H / 2, my = y1 + (y2 - y1) * lane(n);
       lines += `<path d="M${f.x} ${y1}V${my}H${n.x}V${y2}" />`;
     }
     if (sameRow && ps.length > 1) {
@@ -121,8 +142,8 @@ function treeSvg(L) {
 }
 
 // The whole tree as a picture, drawn straight onto a canvas so the app's own fonts come along.
-async function treeImage() {
-  const L = treeLayout(), { W, H } = TREE;
+async function treeImage(only, sub) {
+  const L = treeLayout(only), { W, H } = TREE;
   const pad = 60, top = 120, xs = L.all.map(n => n.x), ys = L.all.map(n => n.y);
   const x0 = Math.min(...xs) - W / 2 - pad - 40, x1 = Math.max(...xs) + W / 2 + pad, y0 = Math.min(...ys) - H / 2 - top, y1 = Math.max(...ys) + H / 2 + pad + 30;
   const w = x1 - x0, h = y1 - y0, k = Math.min(3, 8000 / Math.max(w, h));
@@ -132,7 +153,7 @@ async function treeImage() {
   const ink = '#30312D', rice = '#F8F6F1', linen = '#E3DBCE', stone = '#A99B8F', muted = '#6F6A63';
   g.fillStyle = rice; g.fillRect(x0, y0, w, h);
   g.fillStyle = ink; g.textAlign = 'center'; g.font = "italic 44px 'Instrument Serif', Georgia, serif";
-  g.fillText('The family', (x0 + x1) / 2, y0 + 70);
+  g.fillText(sub || 'The family', (x0 + x1) / 2, y0 + 70);
   g.font = "12px Inter, system-ui, sans-serif"; g.fillStyle = muted; g.fillText(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), (x0 + x1) / 2, y0 + 96);
   const at = new Map(L.all.map(n => [n.id, n]));
   g.strokeStyle = stone; g.lineWidth = 1.5;
@@ -140,7 +161,7 @@ async function treeImage() {
     if (n.other) continue;
     const ps = n.parents.map(id => at.get(id)).filter(p => p && !p.other && p.y < n.y); if (!ps.length) continue;
     const same = ps.every(p => p.y === ps[0].y), from = same ? [{ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps[0].y }] : ps;
-    for (const f of from) { const ya = f.y + H / 2 + (same && ps.length > 1 ? -H / 2 : 0), yb = n.y - H / 2, my = (ya + yb) / 2; g.beginPath(); g.moveTo(f.x, ya); g.lineTo(f.x, my); g.lineTo(n.x, my); g.lineTo(n.x, yb); g.stroke(); }
+    for (const f of from) { const ya = f.y + H / 2 + (same && ps.length > 1 ? -H / 2 : 0), yb = n.y - H / 2, my = ya + (yb - ya) * lane(n); g.beginPath(); g.moveTo(f.x, ya); g.lineTo(f.x, my); g.lineTo(n.x, my); g.lineTo(n.x, yb); g.stroke(); }
     if (same && ps.length > 1) { const sx = ps.map(p => p.x).sort((a, b) => a - b); g.beginPath(); g.moveTo(sx[0] + W / 2, ps[0].y); g.lineTo(sx[sx.length - 1] - W / 2, ps[0].y); g.stroke(); }
   }
   const me = at.get('me');
@@ -165,19 +186,38 @@ async function treeImage() {
   g.textAlign = 'center'; g.fillStyle = stone; g.font = "13px Inter, system-ui, sans-serif"; g.fillText('dear;', (x0 + x1) / 2, y1 - 26);
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
-async function saveTreeImage() {
+async function saveTreeImage(only, sub) {
   toast('Making the picture…');
-  const blob = await treeImage(); if (!blob) { toast('Couldn’t make the picture'); return; }
+  const blob = await treeImage(only, sub); if (!blob) { toast('Couldn’t make the picture'); return; }
   await shareOrDownload(blob, `the family ${today()}.png`);
 }
 
+// Branches of a big family: who is related through one person (their ancestors, everyone descended from those, and you).
+let treeBranch = 'all';
+function treeBranches() {
+  const full = treeLayout(), N = full.nodes, kids = new Map();
+  for (const n of N.values()) for (const p of n.parents) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(n.id); }
+  const up = (id, acc = new Set()) => { for (const p of (N.get(id) || { parents: [] }).parents) if (!acc.has(p)) { acc.add(p); up(p, acc); } return acc; };
+  const down = (id, acc = new Set()) => { for (const c of kids.get(id) || []) if (!acc.has(c)) { acc.add(c); down(c, acc); } return acc; };
+  const branch = (root) => { const s = new Set([root, 'me']); for (const a of up(root)) { s.add(a); for (const d of down(a)) s.add(d); } for (const d of down(root)) s.add(d); return s; };
+  const me = N.get('me'), out = [];
+  const close = new Set(['me', ...me.parents, ...full.partners, ...down('me')]); for (const p of me.parents) for (const d of down(p)) close.add(d);
+  for (const id of full.partners) for (const d of down(id)) close.add(d);
+  out.push({ k: 'close', t: 'Close family', ids: close });
+  for (const p of me.parents) { const n = N.get(p); out.push({ k: p, t: `${n.name}’s side`, ids: branch(p) }); }
+  for (const p of full.partners) { const n = N.get(p); if (n.parents.length) out.push({ k: p, t: `${n.name}’s side`, ids: branch(p) }); }
+  return out;
+}
 function drawTree(host) {
-  const L = treeLayout();
+  const branches = S.people.length >= 10 ? treeBranches() : [];
+  if (!branches.some(b => b.k === treeBranch)) treeBranch = 'all';
+  const pick = branches.find(b => b.k === treeBranch);
+  const L = treeLayout(pick ? new Set([...pick.ids].filter(id => id !== 'me')) : null);
   const { W, H } = TREE;
   const xs = L.all.map(n => n.x), ys = L.all.map(n => n.y);
   const box = { x0: Math.min(...xs) - W / 2 - 24, x1: Math.max(...xs) + W / 2 + 24, y0: Math.min(...ys) - H / 2 - 44, y1: Math.max(...ys) + H / 2 + 24 };
   const parts = treeSvg(L);
-  host.innerHTML = `<div class="tree" id="tw">
+  host.innerHTML = `${branches.length ? `<div class="chips jmore" id="tbr" style="margin-bottom:10px"><button class="chip" data-br="all" aria-pressed="${treeBranch === 'all'}">Everyone</button>${branches.map(b => `<button class="chip" data-br="${b.k}" aria-pressed="${treeBranch === b.k}">${esc(b.t)}</button>`).join('')}</div>` : ''}<div class="tree" id="tw">
       <svg id="tsvg" xmlns="http://www.w3.org/2000/svg"><g id="tg"><g class="tlines">${parts.lines}</g><g class="tlabels">${parts.labels}</g>${parts.nodes}</g></svg>
       <div class="tctl"><button class="iconbtn" data-z="in" aria-label="Zoom in">${icon('plus', 20)}</button><button class="iconbtn" data-z="out" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="iconbtn" data-z="fit" aria-label="Show everyone"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button class="iconbtn" data-z="me" aria-label="Back to you"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
     </div>
@@ -245,7 +285,8 @@ function drawTree(host) {
     if (b.dataset.z === 'me') centerOn(meNode, Math.max(k, 0.85), true);
   };
   const flash = (id) => { const el = g.querySelector(`[data-pid="${CSS.escape(id)}"]`); if (!el) return; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 1600); };
-  host.querySelector('#tsave').onclick = () => saveTreeImage();
+  host.querySelector('#tsave').onclick = () => saveTreeImage(pick ? new Set([...pick.ids].filter(id => id !== 'me')) : null, pick ? pick.t : '');
+  const tbr = host.querySelector('#tbr'); tbr && (tbr.onclick = (e) => { const c = e.target.closest('[data-br]'); if (!c) return; treeBranch = c.dataset.br; drawTree(host); });
   const found = host.querySelector('#tfound');
   host.querySelector('#tfind').oninput = (e) => {
     const q = e.target.value.trim().toLowerCase();
