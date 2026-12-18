@@ -250,6 +250,40 @@ function bindHeadChips(b, after) {
   const box = $app.querySelector('#bhead'); if (!box) return;
   box.onclick = async (ev) => { const c = ev.target.closest('[data-hf]'); if (!c) return; b.headFont = c.dataset.hf; await DB.put('books', b); after(); };
 }
+// The title page: a cover photo, the title, a subtitle and the author; then a dedication page if there is one.
+// Stored on the book (subtitle, author, dedication); the cover photo is a media record with entryId "book:<id>".
+const bookCoverKey = (b) => 'book:' + b.id;
+async function bookCoverPhoto(b) { const m = (await DB.mediaFor(bookCoverKey(b))).filter(x => x.kind === 'photo').sort((a, c) => (c.createdAt || '').localeCompare(a.createdAt || ''))[0]; return m ? await mediaUrl(m) : ''; }
+async function titlePageHTML(b, list, big) {
+  const img = await bookCoverPhoto(b);
+  const span = list.length ? `${entryDateShort(list[0])} to ${entryDateShort(list[list.length - 1])}` : '';
+  return `${img ? `<img class="tcover" src="${img}" alt="">` : '<div class="wm" style="font-size:14px">dear;</div>'}<div class="serif ttitle" style="font-size:${big ? 54 : 40}px;line-height:1.1">${esc(b.name)}</div>${b.subtitle ? `<p class="tsub">${esc(b.subtitle)}</p>` : ''}${b.author ? `<p class="tby">by ${esc(b.author)}</p>` : ''}<p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${span ? `${big ? ', ' : '<br>'}${span}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}`;
+}
+const dedicationHTML = (b) => b.dedication && b.dedication.trim() ? `<p class="ded">${esc(b.dedication.trim()).replace(/\n/g, '<br>')}</p>` : '';
+function titlePageSheet(b, after) {
+  sheet(`<h2 style="margin:0 0 4px">${H('The title page')}</h2><p class="muted small" style="margin:0 0 12px">How your book opens: a photo on the cover, who wrote it, and who it’s for.</p>
+    <div class="row" style="gap:12px;align-items:center"><div id="tcp" class="tcoverbox"></div><span style="flex:1"><label style="display:contents"><input type="file" accept="image/*" id="tcfile" class="sr"><button type="button" class="btn ghost" onclick="this.previousElementSibling.click()" style="min-height:40px">Choose a cover photo</button></label><button class="link small" id="tcrm" hidden style="display:block;margin-top:6px;color:#8A3B2E">Remove photo</button></span></div>
+    <label class="field" style="margin-top:14px"><span>Subtitle (optional)</span><input id="tsub" value="${esc(b.subtitle || '')}" placeholder="e.g. A life in small moments"></label>
+    <label class="field"><span>Author</span><input id="tby" value="${esc(b.author ?? '')}" placeholder="${esc(S.name || 'Your name')}"></label>
+    <label class="field"><span>Dedication (optional, its own page)</span><textarea id="tded" rows="3" placeholder="e.g. For Theodore, Alexander and Freddie, so you know where you came from.">${esc(b.dedication || '')}</textarea></label>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`, async (el, close) => {
+    const box = el.querySelector('#tcp'), rm = el.querySelector('#tcrm');
+    const draw = async () => { const u = await bookCoverPhoto(b); box.innerHTML = u ? `<img src="${u}" alt="Cover photo">` : '<span class="small muted">No photo</span>'; rm.hidden = !u; };
+    await draw();
+    el.querySelector('#tcfile').onchange = async (ev) => { const f0 = ev.target.files[0]; ev.target.value = ''; if (!f0) return; const f = await shrinkPhoto(f0); for (const m of await DB.mediaFor(bookCoverKey(b))) await DB.del('media', m.id); await DB.put('media', { id: uid(), entryId: bookCoverKey(b), kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() }); await draw(); };
+    rm.onclick = async () => { for (const m of await DB.mediaFor(bookCoverKey(b))) await DB.del('media', m.id); await draw(); };
+    el.querySelector('[data-x]').onclick = () => { close(); after && after(); };
+    el.querySelector('[data-ok]').onclick = async () => { b.subtitle = el.querySelector('#tsub').value.trim(); b.author = el.querySelector('#tby').value.trim(); b.dedication = el.querySelector('#tded').value.trim(); await DB.put('books', b); close(); after && after(); };
+  });
+}
+// Book styles: one tap sets the headings, the paper and the dates together. Each can still be changed on its own.
+const BOOK_STYLES = [['Memoir', { headFont: 'classic', paper: 'plain', dates: 'none' }], ['Modern', { headFont: 'dear', paper: 'modern', dates: 'date' }], ['Family album', { headFont: 'classic', paper: 'heritage', dates: 'date' }]];
+const styleChips = (b) => `<div class="chips" id="bstyle" role="group" aria-label="Book style">${BOOK_STYLES.map(([n, v]) => `<button class="chip" data-st="${n}" aria-pressed="${(b.headFont || 'classic') === v.headFont && (b.paper || 'plain') === v.paper && bookDates(b) === v.dates}">${n}</button>`).join('')}</div>`;
+function bindStyleChips(b, after) {
+  const box = $app.querySelector('#bstyle'); if (!box) return;
+  box.onclick = async (ev) => { const c = ev.target.closest('[data-st]'); if (!c) return; Object.assign(b, BOOK_STYLES.find(([n]) => n === c.dataset.st)[1]); await DB.put('books', b); after(); };
+}
+
 // The last page of a book: optional "P.S. I love you." and the writer's own signature (book.ps, book.signature).
 const bookEnding = (b) => (b.ps || b.signature) ? `${b.ps ? '<p class="serif endps">P.S. I love you.</p>' : ''}${b.signature ? `<img class="endsig" src="${b.signature}" alt="Signature">` : ''}` : '';
 const endingChips = (b) => `<div class="chips" id="bend" style="justify-content:center"><button class="chip" data-end="ps" aria-pressed="${!!b.ps}">P.S. I love you.</button><button class="chip" data-end="sign">✍︎ ${b.signature ? 'Sign again' : 'Add my signature'}</button>${b.signature ? '<button class="chip" data-end="nosign">Remove signature</button>' : ''}</div>`;
@@ -289,7 +323,8 @@ async function renderPreview(id, read) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const pages = [];
-  pages.push(`<div class="pv-cover"><div class="wm" style="font-size:14px">dear;</div><div class="serif" style="font-size:40px;line-height:1.1">${esc(b.name)}</div><p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${list.length ? `<br>${fmtShort(list[0].date)} to ${fmtShort(list[list.length - 1].date)}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}</div>`);
+  pages.push(`<div class="pv-cover">${await titlePageHTML(b, list, false)}</div>`);
+  if (dedicationHTML(b)) pages.push(`<div class="pv-cover pv-ded">${dedicationHTML(b)}</div>`);
   const own = b.personId && personById(b.personId); pages.push(...personEntryPages(own, 'pv-body', true)); { const pp = await personPhotoPage(own, 'pv-imgs'); if (pp) pages.push(pp); }
   const shown = L.chapters.filter(c => c.entries.length).map((c, i) => ({ ...c, n: roman(i + 1) }));
   if (shown.length) pages.push(`<h2 class="pv-h">Contents</h2>${shown.map(c => `<p class="crow"><span class="cnum">${c.n}</span><span class="cname">${esc(c.name)}</span><span class="cdots"></span><span class="ccount">${c.entries.length}</span></p>`).join('')}`);
@@ -320,6 +355,8 @@ async function renderPreview(id, read) {
     <p class="small muted" style="margin:0 0 10px">Swipe or use the arrows to turn the pages. This is how your book will print.</p>
     <div class="pv-stage"><div class="pv-page ${bookFontClass(b)}" id="pvp"></div></div>
     <div class="row pv-nav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><span class="small muted" id="pvn" style="flex:1;text-align:center"></span><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div>
+    <p class="lbl" style="text-align:center;margin:10px 0 4px">Style</p><div style="display:flex;justify-content:center">${styleChips(b)}</div>
+    <div style="text-align:center;margin:6px 0 0"><button class="link small" id="pvtitle">The title page and dedication</button></div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Headings</p><div style="display:flex;justify-content:center">${headChips(b)}</div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Paper</p><div style="display:flex;justify-content:center">${paperChips(b)}</div>
     <p class="lbl" style="text-align:center;margin:10px 0 4px">Dates on the pages</p><div style="display:flex;justify-content:center">${datesChips(b)}</div>
@@ -343,6 +380,8 @@ async function renderPreview(id, read) {
   bindEndingChips(b, async () => { await renderPreview(id); const n = $app.querySelector('#pvnext'); for (let k = 0; k < 400 && !n.disabled; k++) n.click(); });
   bindDatesChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   bindPaperChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
+  bindStyleChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
+  $app.querySelector('#pvtitle').onclick = () => titlePageSheet(b, () => renderPreview(id));
   }
   let sx = null;
   page.addEventListener('pointerdown', (e) => { sx = e.clientX; });

@@ -609,3 +609,30 @@ body:has(.readmode) .tabs,body:has(.readmode) .fab{display:none}
 .readmode .pv-page{max-width:520px;max-height:calc(100dvh - 130px);border-radius:2px;padding:32px 28px}
 .readmode .pv-edit{display:none}
 .readmode .rnav{display:flex;justify-content:space-between;max-width:520px;width:100%;margin:6px auto 0}
+
+/* Title page, dedication */
+.tcover{width:72%;max-height:46%;object-fit:cover;border-radius:2px;box-shadow:0 4px 14px rgba(0,0,0,.14);margin-bottom:6px}
+.pcover .tcover{width:60%;max-height:50vh}
+.paper-heritage .tcover{border:6px solid #F6F0E3;filter:sepia(.25)}
+.tsub{font-family:var(--bt,'EB Garamond'),serif;font-style:italic;font-size:17px;margin:0}
+.tby{font-family:var(--bt,'EB Garamond'),serif;font-size:14px;letter-spacing:.14em;text-transform:uppercase;margin:6px 0 0;color:var(--muted)}
+.ded{font-family:var(--bt,'EB Garamond'),serif;font-style:italic;font-size:19px;line-height:1.5;max-width:80%;margin:0 auto}
+.pv-ded{justify-content:center}
+.tcoverbox{width:72px;height:96px;border-radius:6px;background:var(--linen);display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;text-align:center}
+.tcoverbox img{width:100%;height:100%;object-fit:cover}
+.pickdd{margin-top:6px}
+.pickdd summary{margin-top:6px}
+.tline{margin-top:18px}
+.tline summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px}
+.tline summary::-webkit-details-marker{display:none}
+.tline summary .lbl{flex:1}
+.tline[open] .whocar{transform:rotate(180deg)}
+.tline ol{list-style:none;margin:4px 0 0;padding:0}
+.tline li{display:grid;grid-template-columns:48px 14px 1fr;align-items:start;gap:8px;position:relative}
+.tline li::before{content:"";position:absolute;left:61px;top:0;bottom:0;width:1px;background:var(--line,#E3DBCE)}
+.tline li:first-child::before{top:14px}.tline li:last-child::before{bottom:calc(100% - 14px)}
+.tl-y{font-size:18px;line-height:1;padding-top:6px;text-align:right}
+.tl-dot{width:9px;height:9px;border-radius:50%;background:var(--ink,#30312D);margin:9px 0 0 3px;position:relative;z-index:1}
+.tl-end .tl-dot{background:var(--bg,#F8F6F1);border:1.5px solid var(--ink,#30312D);width:7px;height:7px}
+.tl-t{display:flex;flex-direction:column;gap:1px;text-align:left;background:none;border:0;padding:4px 0 12px;font:inherit;color:inherit;min-height:44px}
+button.tl-t{cursor:pointer}
