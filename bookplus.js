@@ -226,6 +226,7 @@ function newBookIdeasHtml() {
 function bookDates(b) { return b.dates || (/^(19|20)\d\d$/.test((b.name || '').trim()) ? 'date' : 'none'); }
 function pageDate(b, e) {
   const m = bookDates(b); if (m === 'none') return '';
+  if (e.approx) return `<p class="pdate">${esc(approxText(e, true))}</p>`;
   let s = fmtLong(e.date);
   if (m === 'datetime' && e.createdAt) s += ' · ' + new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return `<p class="pdate">${s}</p>`;
@@ -284,7 +285,7 @@ function bindDatesChips(b, after) {
 }
 
 // ---------- preview: the book page by page, before printing ----------
-async function renderPreview(id) {
+async function renderPreview(id, read) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
   const pages = [];
@@ -307,6 +308,12 @@ async function renderPreview(id) {
   if (lets.length) { pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">Letters</span></div>`); for (const l of lets) pages.push(await letterPageHTML(b, l, 'pv-body')); }
   const ending = bookEnding(b); if (ending) pages.push(`<div class="pv-cover pv-end">${ending}</div>`);
   let i = 0;
+  // Read mode: the same pages, full screen, nothing else on it. Swipe or tap the edges to turn.
+  if (read) {
+    $app.innerHTML = `<main class="readmode ${isHeritage(b) ? 'rheritage' : ''}"><div class="rtop"><button class="back" data-back aria-label="Close">${icon('back')}<span>${esc(b.name)}</span></button><span class="small" id="pvn"></span></div>
+      <div class="pv-stage"><div class="pv-page ${bookFontClass(b)}" id="pvp"></div></div>
+      <div class="rnav"><button class="iconbtn" id="pvprev" aria-label="Previous page">‹</button><button class="iconbtn" id="pvnext" aria-label="Next page">›</button></div></main>`;
+  } else
   $app.innerHTML = `<main class="screen full pvw">
     ${header('', { back: 'Book' })}
     <p class="serif" style="font-size:24px;margin:6px 0 2px">Preview</p>
@@ -326,14 +333,17 @@ async function renderPreview(id) {
   const plain = (p) => p.startsWith('<div class="pv-cover');
   const opener = (p) => p.startsWith('<div class="pv-chap');
   const dress = (p, n) => plain(p) ? p : `<div class="pv-in">${opener(p) ? '<div class="pv-run"></div>' : `<div class="pv-run">${esc(b.name)}</div>`}<div class="pv-main">${p}</div><div class="pv-folio">${n}</div></div>`;
-  const show = () => { page.innerHTML = dress(pages[i], i + 1); page.scrollTop = 0; $app.querySelector('#pvn').textContent = `Page ${i + 1} of ${pages.length}`; $app.querySelector('#pvprev').disabled = !i; $app.querySelector('#pvnext').disabled = i === pages.length - 1; };
+  const show = () => { page.innerHTML = dress(pages[i], i + 1); page.scrollTop = 0; $app.querySelector('#pvn').textContent = read ? `${i + 1} / ${pages.length}` : `Page ${i + 1} of ${pages.length}`; $app.querySelector('#pvprev').disabled = !i; $app.querySelector('#pvnext').disabled = i === pages.length - 1; };
   const turn = (d) => { const n = Math.max(0, Math.min(pages.length - 1, i + d)); if (n !== i) { i = n; show(); } };
   $app.querySelector('#pvprev').onclick = () => turn(-1); $app.querySelector('#pvnext').onclick = () => turn(1);
+  if (read) { const k = (e) => { if (!document.getElementById('pvp')) return removeEventListener('keydown', k); if (e.key === 'ArrowRight') turn(1); if (e.key === 'ArrowLeft') turn(-1); }; addEventListener('keydown', k); }
+  if (!read) {
   $app.querySelector('#pvarr').onclick = () => chaptersSheet(b);
   bindHeadChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   bindEndingChips(b, async () => { await renderPreview(id); const n = $app.querySelector('#pvnext'); for (let k = 0; k < 400 && !n.disabled; k++) n.click(); });
   bindDatesChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
   bindPaperChips(b, async () => { const keep = i; await renderPreview(id); for (let k = 0; k < keep; k++) $app.querySelector('#pvnext').click(); });
+  }
   let sx = null;
   page.addEventListener('pointerdown', (e) => { sx = e.clientX; });
   page.addEventListener('pointerup', (e) => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1); });

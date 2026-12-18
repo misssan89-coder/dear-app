@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.4.53';
+const VERSION = '0.5.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -23,8 +23,9 @@ function applyTheme(t) {
 }
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if ((S.theme || 'light') === 'auto') applyTheme('auto'); });
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
-const PROMPTS = [
-  'What made you smile today?',
+// Questions, in sets: for today, and the deeper ones a life story needs. PROMPTS is every question, for "today's question" and "Ask me another".
+const PROMPT_SETS = [
+  ['Today', ['What made you smile today?',
   'What did someone say today that you want to remember?',
   'Describe this morning in five small details.',
   'What is something they do right now that you never want to forget?',
@@ -35,8 +36,111 @@ const PROMPTS = [
   'Which song, smell or place takes you straight back to childhood?',
   'What is something your parents used to say that you now say too?',
   'What are you proud of this month?',
-  'Write down a conversation from today, word for word.',
+  'Write down a conversation from today, word for word.'
+  ]],
+  ['Childhood', [
+    'What is your earliest memory? Write down everything you can still see.',
+    'Describe the home you grew up in, room by room.',
+    'Who looked after you when you were small, and what were they like?',
+    'What did you play, and who did you play with?',
+    'What did you get in trouble for as a child?',
+    'What was a normal Sunday like when you were young?',
+    'What did you want to be when you grew up, and why?',
+    'Which smell takes you straight back to being a child?',
+  ]],
+  ['Growing up', [
+    'Who was your best friend at school, and what happened to them?',
+    'What was the hardest thing about being a teenager for you?',
+    'When did you first feel like a grown-up?',
+    'What was your first job, and what did you learn from it?',
+    'Describe the first place you lived on your own.',
+    'What music did you love at sixteen?',
+    'Who believed in you before you believed in yourself?',
+  ]],
+  ['Family history', [
+    'What do you know about where your grandparents grew up?',
+    'Which family story gets told again and again? Write it the way it’s told.',
+    'What did your parents do for work, and how did they feel about it?',
+    'What recipe has been passed down in your family, and who made it best?',
+    'How did your parents meet?',
+    'Is there a family member you never met but wish you had? What do you know about them?',
+    'What traditions did your family keep, and which ones have you kept?',
+    'What languages were spoken at home, and what words do you still use?',
+  ]],
+  ['Love and friendship', [
+    'How did you meet the person you love? Start from the very first moment.',
+    'Who has been a friend to you for the longest, and why has it lasted?',
+    'Write about a time someone was kind to you when you needed it.',
+    'What is something you never told someone, but wish you had?',
+    'Who taught you the most about love?',
+    'Describe a friendship that ended, and what it gave you.',
+  ]],
+  ['Who I am', [
+    'What do people get wrong about you?',
+    'What are you most proud of in your life so far?',
+    'What would you do again exactly the same, and what would you change?',
+    'Describe a moment that changed the direction of your life.',
+    'What scared you most, and how did you face it?',
+    'What small things make you completely happy?',
+    'What do you hope your children or grandchildren know about you?',
+  ]],
+  ['What I believe', [
+    'What do you believe that you didn’t believe ten years ago?',
+    'What does a good life mean to you?',
+    'What advice would you give someone just starting out?',
+    'What gets you through hard times?',
+    'What do you want to be remembered for?',
+    'What is something you’ve forgiven, and how?',
+  ]],
+  ['Ordinary days', [
+    'Describe an ordinary weekday right now, from waking up to going to sleep.',
+    'What is in your bag or pockets today, and why?',
+    'What does your kitchen look like right now?',
+    'What did your walk or drive look like today?',
+    'Which small routine would you miss most if it stopped?',
+    'What is on your fridge right now, and what is the story of each thing?',
+  ]],
 ];
+const PROMPTS = PROMPT_SETS.flatMap(([, qs]) => qs);
+const promptSet = (q) => (PROMPT_SETS.find(([, qs]) => qs.includes(q)) || PROMPT_SETS[0])[1];
+// For a memory from long ago: a month, a season, a year, or "around" a year, instead of an exact day.
+function approxSheet(e, after) {
+  const y0 = +e.date.slice(0, 4), cur = e.approx || 'day';
+  const kinds = [['day', 'The exact day'], ['month', 'A month'], ['season', 'A season'], ['year', 'A year'], ['around', 'Around a year']];
+  sheet(`<h2 style="margin:0 0 4px">${H('When was it?')}</h2><p class="muted small" style="margin:0 0 12px">For memories from long ago. Books and your journal show it the way you choose, like “Summer 1995” or “Around 1980”.</p>
+    <div class="chips" id="apk">${kinds.map(([k, t]) => `<button class="chip" data-k="${k}" aria-pressed="${cur === k}">${t}</button>`).join('')}</div>
+    <div id="apf" style="margin-top:14px"></div>
+    <button class="btn block" id="apok" style="margin-top:16px">Done</button>`, (el, close) => {
+    let kind = cur;
+    const yearSel = (id) => `<input id="${id}" type="number" inputmode="numeric" min="1850" max="${new Date().getFullYear()}" value="${y0}" class="search" style="margin:0;max-width:140px">`;
+    const fields = () => {
+      const m = e.date.slice(5, 7);
+      el.querySelector('#apf').innerHTML = kind === 'day' ? `<input type="date" id="apd" value="${e.date}" max="${today()}" class="search" style="margin:0">`
+        : kind === 'month' ? `<input type="month" id="apm" value="${e.date.slice(0, 7)}" max="${today().slice(0, 7)}" class="search" style="margin:0">`
+        : kind === 'season' ? `<div class="row" style="gap:8px"><select id="aps" class="search" style="margin:0">${APPROX_SEASONS.map(([s, mm]) => `<option value="${mm}" ${mm === m ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select>${yearSel('apy')}</div>`
+        : yearSel('apy');
+    };
+    fields();
+    el.querySelector('#apk').onclick = (ev) => { const c = ev.target.closest('[data-k]'); if (!c) return; kind = c.dataset.k; el.querySelectorAll('#apk [data-k]').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === kind)); fields(); };
+    el.querySelector('#apok').onclick = () => {
+      const v = (id) => (el.querySelector('#' + id) || {}).value;
+      const y = String(Math.min(new Date().getFullYear(), Math.max(1850, +v('apy') || y0)));
+      if (kind === 'day') { if (v('apd')) e.date = v('apd'); delete e.approx; }
+      else if (kind === 'month') { if (v('apm')) e.date = v('apm') + '-01'; e.approx = 'month'; }
+      else if (kind === 'season') { e.date = `${y}-${v('aps') || '06'}-01`; e.approx = 'season'; }
+      else { e.date = `${y}-07-01`; e.approx = kind; }
+      if (e.date > today()) e.date = today();
+      close(); after();
+    };
+  });
+}
+// Pick a kind of question, then go and write it.
+function questionSheet() {
+  sheet(`<h2 style="margin:0 0 4px">${H('What would you like to write about?')}</h2><p class="muted small" style="margin:0 0 12px">You’ll get a question from that part of your life. Tap “Ask me another” in the writer for a different one.</p>
+    <div class="qsets">${PROMPT_SETS.map(([name, qs]) => `<button class="card qset" data-set="${esc(name)}"><span class="serif" style="font-size:19px">${esc(name)}</span><span class="small muted">${esc(qs[0].length > 60 ? qs[0].slice(0, 58) + '…' : qs[0])}</span></button>`).join('')}</div>`, (el, close) => {
+    el.querySelector('.qsets').onclick = (ev) => { const b = ev.target.closest('[data-set]'); if (!b) return; const qs = PROMPT_SETS.find(([n]) => n === b.dataset.set)[1]; close(); go('#/write/new?prompt=' + encodeURIComponent(qs[Math.floor(Math.random() * qs.length)])); };
+  });
+}
 const REMEMBER = [
   'Where were you, and who was with you?',
   'What was the weather like, and what were you wearing?',
@@ -55,6 +159,20 @@ const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new
 const today = () => ymd(new Date());
 const fmtLong = (s) => parseYmd(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const fmtShort = (s) => parseYmd(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// Approximate dates, for memories from long ago: e.approx = 'month' | 'season' | 'year' | 'around'. e.date still holds a real date so everything sorts;
+// these show the words instead. Seasons are the UK's: spring from March, summer June, autumn September, winter December.
+const APPROX_SEASONS = [['spring', '03'], ['summer', '06'], ['autumn', '09'], ['winter', '12']];
+function approxText(e, long) {
+  if (!e || !e.approx) return null;
+  const y = e.date.slice(0, 4), m = e.date.slice(5, 7);
+  if (e.approx === 'year') return y;
+  if (e.approx === 'around') return 'Around ' + y;
+  if (e.approx === 'month') return parseYmd(e.date).toLocaleDateString('en-GB', { month: long ? 'long' : 'short', year: 'numeric' });
+  if (e.approx === 'season') { const s = APPROX_SEASONS.find(([, mm]) => mm === m); const w = s ? s[0] : 'summer'; return (long ? w[0].toUpperCase() + w.slice(1) : w[0].toUpperCase() + w.slice(1)) + ' ' + y; }
+  return null;
+}
+const entryDateShort = (e) => approxText(e) || fmtShort(e.date);
+const entryDateLong = (e) => approxText(e, true) || fmtLong(e.date);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // Headings: last letter in the italic serif, except l, i, I, j (they read as a slash).
@@ -235,6 +353,7 @@ async function route() {
     case 'private': return renderPrivate(arg);
     case 'print': return renderPrint(arg);
     case 'preview': return renderPreview(arg);
+    case 'read': return renderPreview(arg, true);
     default: return renderHome();
   }
 }
@@ -267,7 +386,7 @@ function entryCard(e, opts = {}) {
   const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
   return `<button class="entry${e.kind === 'kids' ? ' kidentry' : ''}" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
-    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${fmtShort(e.date)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ` · <b class="kidtag">Kids · ${esc((personById(e.author) || {}).name || 'a child')}${(() => { const k = personById(e.author), a = k && ageShort(k.birthday, e.date); return a ? ' · ' + a : ''; })()}</b>` : ''}</span>`}
+    <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${entryDateShort(e)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ` · <b class="kidtag">Kids · ${esc((personById(e.author) || {}).name || 'a child')}${(() => { const k = personById(e.author), a = k && ageShort(k.birthday, e.date); return a ? ' · ' + a : ''; })()}</b>` : ''}</span>`}
     <span class="t">${e.fav ? '★ ' : ''}${esc(title)}</span>${ex ? `<span class="ex">${esc(ex)}</span>` : ''}</span></button>`;
 }
 async function hydrateThumbs(root = $app) {
@@ -284,6 +403,24 @@ async function hydrateThumbs(root = $app) {
 const beaver = (pose, size = 72) => `<img class="beaver" src="img/beaver-${pose}.svg" width="${size}" height="${Math.round(size * 0.8)}" alt="" aria-hidden="true">`;
 
 function renderWelcome(step) {
+  // First: what your memories become (a page from a finished book), before anything is asked.
+  if (!step) {
+    $app.innerHTML = `<main class="screen full welcome0" style="display:flex;flex-direction:column;min-height:100dvh">
+      <div style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
+        <div class="samplepage bookfont hf-classic" aria-hidden="true">
+          <div class="pv-run">The summer we moved</div>
+          <h3>The blue front door</h3>
+          <p class="pv-body dropcap">Mum painted the front door blue the week we arrived, because she said a house should look pleased to see you. I was seven. I sat on the step with a jam sandwich and watched her.</p>
+          <div class="pv-folio">12</div>
+        </div>
+        <div class="serif" style="font-size:30px;line-height:1.15;margin-top:30px">Every life has a story.</div>
+        <p class="muted" style="margin:10px 0 0;max-width:330px">Write the moments, big and small. dear; gathers them into books your family can keep, read and print one day.</p>
+      </div>
+      <button class="btn block" id="begin" style="margin-top:24px">Begin</button>
+    </main>`;
+    $app.querySelector('#begin').onclick = () => go('#/welcome/name');
+    return;
+  }
   if (step === '2') {
     $app.innerHTML = `<main class="screen full">
       <div class="top"><button class="back" data-go="#/welcome">${icon('back')}<span>Back</span></button></div>
@@ -349,24 +486,40 @@ function renderWelcome(step) {
       <div class="serif" style="font-size:24px;margin-top:8px">For everything you hold dear.</div>
       <label class="field" style="margin-top:40px"><span>What should we call you?</span><input id="nm" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your first name"></label>
       <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only (iPhone or Android), not online. Use Settings → Export everything now and then to keep a copy.</div>
+      <p class="small muted" style="margin:10px 0 0">Now and then dear; shows a gentle nudge on Home, like a birthday coming up. You can turn nudges off in Settings.</p>
     </div>
-    <button class="btn block" id="next" style="margin-top:24px">Continue</button>
+    <button class="btn block" id="next" style="margin-top:24px">Start writing</button>
+    <div style="text-align:center;margin-top:8px"><button class="link" id="setupmore">Add people and books first</button></div>
     <div style="text-align:center;margin-top:8px"><button class="link" id="hasbk">I have a dear; backup or a file someone sent me</button>${Drive.ready() ? '<br><button class="link" id="hasdrive">Bring my memories back from Google Drive</button>' : ''}<input type="file" id="wbk" accept=".zip,application/zip" class="sr"></div>
   </main>`;
   $app.querySelector('#hasbk').onclick = () => $app.querySelector('#wbk').click();
   const hd = $app.querySelector('#hasdrive'); hd && (hd.onclick = () => restoreFromDrive());
   $app.querySelector('#wbk').onchange = async (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) await restoreFrom(f); };
+  const saveName = async () => { const v = $app.querySelector('#nm').value.trim(); await DB.setMeta('name', v); S.name = v; };
+  $app.querySelector('#setupmore').onclick = async () => { await saveName(); go('#/welcome/2'); };
+  // Just a name, then straight to writing. People, Kids, the look and nudges can all be set later (People, Settings).
   $app.querySelector('#next').onclick = async () => {
-    const v = $app.querySelector('#nm').value.trim();
-    await DB.setMeta('name', v); S.name = v; go('#/welcome/2');
+    await saveName();
+    if (!S.books.some(b => b.name === 'me')) await addBook('me', { color: lookCovers()[0] });
+    if (!S.coverStyle || S.coverStyle === 'soft') { S.coverStyle = 'classic'; await DB.setMeta('coverStyle', 'classic'); }
+    await DB.setMeta('nudgesOn', true); await DB.setMeta('onboarded', true); S.onboarded = true;
+    if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (_) {} }
+    await load(); go('#/home');
   };
 }
 
 // ---------- home ----------
+// Home is about writing. Under it sits one quiet line (a memory from this day, or today's question), then at most one card:
+// the most important of a letter that has arrived, a birthday, a Drive backup, a nudge, the year in review or Kids mode.
+function homeExtra(bdays) {
+  const cards = [openLettersCard(), bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join(''), driveCardHtml(), nudgesHtml(), yearCard(), kidsCard()];
+  const one = cards.find(c => c && c.trim());
+  return one ? `<div class="homeextra">${one}</div>` : '';
+}
 function renderHome() {
   const t = today();
   const md = t.slice(5);
-  const onThisDay = S.entries.filter(e => e.date.slice(5) === md && e.date < t.slice(0, 4));
+  const onThisDay = S.entries.filter(e => !e.approx && e.date.slice(5) === md && e.date < t.slice(0, 4));
   const hiddenSet = new Set(S.hiddenLately || []);
   const lately = S.entries.filter(e => !hiddenSet.has(e.id)).slice(0, 5);
   const nHidden = S.entries.filter(e => hiddenSet.has(e.id)).length;
@@ -380,22 +533,16 @@ function renderHome() {
     ${header('')}
     <div class="row homehi" style="align-items:flex-end;gap:10px;margin-bottom:18px"><span style="flex:1;min-width:0"><p class="muted small" style="margin:8px 0 0">${fmtLong(t)}</p>
     <h1 style="margin:2px 0 0">${H(`${greeting()}${S.name ? ', ' + S.name : ''}.`)}</h1></span>${beaver(new Date().getHours() >= 19 ? 'rest' : bdays.length ? 'gift' : 'wave', 64)}</div>
-    ${needsInstall ? `<div class="note" id="installnote" style="margin-bottom:14px"><b>Add dear; to your Home Screen</b> so your memories are kept safe. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
-    ${bdays.map(p => `<div class="card dark" style="margin-bottom:10px"><span class="serif" style="font-size:20px">${esc(p.name)}</span> turns ${ageOn(p.birthday)} today. <button class="link" style="color:inherit" data-go="#/write/new?person=${p.id}">Write to them</button></div>`).join('')}
-    ${driveCardHtml()}
-    ${nudgesHtml()}
-    ${yearCard()}
     <button class="write-card" data-go="#/write/new"><span class="serif">dear; me,</span><span class="ph">Begin writing…</span></button>
     <div class="quick">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="qphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 20)} Photo</button></label>
       <button data-go="#/write/new?voice=1">${icon('mic', 20)} Voice</button>
       <button id="qprompt">${icon('question', 20)} Question</button>
     </div>
-    <p class="lbl">A question for today</p>
-    <button class="card" style="width:100%;text-align:left;font-size:16px;min-height:56px" data-go="#/write/new?prompt=${encodeURIComponent(prompt)}"><span class="serif" style="font-size:20px">${esc(prompt)}</span></button>
-    ${kidsCard()}
-    ${openLettersCard()}
-    ${onThisDay.length ? `<p class="lbl">On this day</p>${onThisDay.map(entryCard).join('')}` : ''}
+    ${onThisDay.length ? `<button class="quiet" data-go="#/write/${onThisDay[0].id}"><span class="small muted">On this day, ${onThisDay[0].date.slice(0, 4)}</span><span class="serif">${esc(onThisDay[0].title || (onThisDay[0].body || '').trim().split('\n')[0].slice(0, 80) || 'A memory')}</span></button>`
+      : `<button class="quiet" data-go="#/write/new?prompt=${encodeURIComponent(prompt)}"><span class="small muted">Today’s question</span><span class="serif">${esc(prompt)}</span></button>`}
+    ${homeExtra(bdays)}
+    ${needsInstall ? `<div class="note" id="installnote" style="margin-top:14px"><b>Add dear; to your Home Screen</b> so your memories are kept safe. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     <p class="lbl" style="display:flex;align-items:center">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0;margin-left:4px">· swipe left to hide</span><button class="link small" id="tidyl" style="margin-left:auto;text-transform:none;letter-spacing:0;min-height:32px">Edit</button>' : ''}</p>
     <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="tidybtn" data-hide="${e.id}" aria-label="Hide from Lately">Hide</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
@@ -444,10 +591,7 @@ function renderHome() {
   bindDriveCard($app);
   bindNudges($app);
   letterArrival();
-  $app.querySelector('#qprompt').onclick = () => {
-    const q = PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
-    go('#/write/new?prompt=' + encodeURIComponent(q));
-  };
+  $app.querySelector('#qprompt').onclick = () => questionSheet();
 }
 
 // ---------- journal (entries / calendar) ----------
@@ -524,7 +668,7 @@ function drawCalendar() {
     cells += `<button data-d="${ds}" aria-label="${label}" aria-pressed="${calState.sel === ds}" class="${ds === today() ? 'today' : ''}">${d}<span class="marks">${has ? '<span class="dot"></span>' : ''}${b ? '<span class="ring"></span>' : ''}</span></button>`;
   }
   const sel = calState.sel, selEntries = byDay[sel] || [], selB = bday(sel);
-  const other = S.entries.filter(e => e.date.slice(5) === sel.slice(5) && e.date !== sel);
+  const other = S.entries.filter(e => !e.approx && e.date.slice(5) === sel.slice(5) && e.date !== sel);
   body.innerHTML = `
     <div class="cal-head">
       <button class="iconbtn" id="prev" aria-label="Previous month">${icon('back')}</button>
@@ -1213,7 +1357,7 @@ async function renderWriter(arg) {
   $app.innerHTML = `<div class="writer"><main class="screen">
     <div class="top"><button class="back" id="done">${icon('back')}<span>Save</span></button><span class="row" style="flex:none;gap:4px"><span class="saved" id="saved" aria-live="polite">${writer.saved ? 'Saved ✓' : ''}</span><button class="iconbtn" id="fav" aria-pressed="${!!e.fav}" aria-label="Favourite" style="font-size:22px">${e.fav ? '★' : '☆'}</button></span></div>
     ${e.kind === 'kids' && e.author ? `<p class="small muted" style="margin:0">Answered by ${esc(personById(e.author)?.name || 'a child')} in Kids mode</p>` : ''}
-    <div class="wmeta"><label>Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
+    <div class="wmeta"><label ${e.approx ? 'hidden' : ''} id="datelab">Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><button class="link small" id="approxbtn" style="min-height:32px">${e.approx ? esc(approxText(e, true)) + ' · change' : 'Not sure of the day?'}</button><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
     <div class="serif greet" id="greet">${esc(greet)}</div>
     <textarea class="title-in" id="title" rows="1" placeholder="Title (optional)" aria-label="Title">${esc(e.title)}</textarea>
     ${isNew && params.get('prompt') && PROMPTS.includes(params.get('prompt')) ? `<button class="link small" id="nextq" style="margin:0 0 6px">↻ Ask me another question</button>` : ''}
@@ -1243,7 +1387,7 @@ async function renderWriter(arg) {
   requestAnimationFrame(growT);
   const nq = q('#nextq');
   nq && (nq.onclick = () => {
-    const pool = PROMPTS.filter(x => x !== ti.value); const next = pool[Math.floor(Math.random() * pool.length)];
+    const pool = promptSet(ti.value).filter(x => x !== ti.value); const next = pool[Math.floor(Math.random() * pool.length)];
     ti.value = next; e.title = next; growT(); if (writer.saved || (e.body || '').trim()) changed();
   });
   // The writing and its photos as one page: the text is split into parts, with photos in between.
@@ -1295,6 +1439,7 @@ async function renderWriter(arg) {
   };
   writer.buildFlow();
   if (isNew && !params.get('voice')) setTimeout(() => q('#flow .body-in').focus(), 50);
+  q('#approxbtn').onclick = () => approxSheet(e, () => { q('#approxbtn').textContent = e.approx ? approxText(e, true) + ' · change' : 'Not sure of the day?'; q('#datelab').hidden = !!e.approx; q('#date').value = e.date; changed(); });
   q('#date').onchange = (ev) => { if (ev.target.value) { e.date = ev.target.value; q('#moodq').textContent = e.date === today() ? 'How did today feel?' : 'How did that day feel?'; changed(); } };
   const drawChaps = () => {
     const bs = e.bookIds.map(bookById).filter(b => b && b.chapters && b.chapters.length);
@@ -1527,7 +1672,8 @@ function renderBook(id) {
     ${header('', { back: 'Books', extra: '<button class="link" id="edit">Edit</button>' })}
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${b.sharedFrom ? ` · from ${esc(b.sharedFrom)}` : ''}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
-    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/preview/${b.id}">Preview & print</button></div>
+    <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/read/${b.id}">Read</button></div>
+    <div style="margin:-2px 0 8px"><button class="link small" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
     <p class="lbl" style="margin:12px 0 4px">Headings</p>${headChips(b)}
     <p class="lbl" style="margin:12px 0 4px">Paper</p>${paperChips(b)}
@@ -1798,7 +1944,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
   for (const e of [...entries].filter(e => e.kind !== 'private').sort((a, b) => a.date.localeCompare(b.date))) {
     const mm = mediaMeta.filter(m => m.entryId === e.id);
     const head = e.kind === 'letter' ? `Letter to ${e.toPersonId ? (pName(e.toPersonId) || e.toName || 'someone') : (e.toName || 'future me')}${e.sealed ? `, sealed until ${e.openOn}` : ''}\nWritten ` : '';
-    const txt = [`${head}${fmtLong(e.date)}`, e.title ? `\n${e.title}\n` : '', e.body || '', '',
+    const txt = [`${head}${entryDateLong(e)}`, e.title ? `\n${e.title}\n` : '', e.body || '', '',
       (e.bookIds || []).length ? `Books: ${(e.bookIds || []).map(bName).filter(Boolean).map(n => 'dear; ' + n).join(', ')}` : '',
       (e.peopleIds || []).length ? `People: ${(e.peopleIds || []).map(pName).filter(Boolean).join(', ')}` : '',
       e.mood ? `Mood: ${e.mood}` : '', e.fav ? 'Favourite' : '',
