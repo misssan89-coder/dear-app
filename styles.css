@@ -653,3 +653,31 @@ button.tl-t{cursor:pointer}
 }
 /* The keyboard shouldn't hide what you're typing into. */
 input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
+/* Settings sections fold away */
+.setsec{border-top:1px solid var(--linen);padding:2px 0}
+.setsec:last-of-type{border-bottom:1px solid var(--linen)}
+.setsec>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:16px 2px;cursor:pointer;font-size:17px}
+.setsec>summary::-webkit-details-marker{display:none}
+.setsec>summary>span{flex:1}
+.setsec>summary::after{content:'';width:9px;height:9px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-right:6px;opacity:.6;transition:transform .2s}
+.setsec[open]>summary::after{transform:rotate(225deg)}
+.setsec[open]{padding-bottom:18px}
+.setsec>.lbl:first-of-type{margin-top:4px}
+/* Passcode screen */
+.applock{position:fixed;inset:0;z-index:9999;background:var(--rice);display:flex;align-items:center;justify-content:center;padding:24px;padding-top:env(safe-area-inset-top)}
+.al-in{width:100%;max-width:320px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.al-mark{letter-spacing:.3em;font-size:15px;margin-bottom:22px}
+.al-t{margin:0 0 4px}
+.al-s{margin:0 0 20px}
+.al-dots{display:flex;gap:14px;margin-bottom:8px}
+.al-dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--ink);display:block}
+.al-dots i.on{background:var(--ink)}
+.al-dots.shake{animation:alsh .35s}
+@keyframes alsh{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.al-msg{min-height:20px;margin:6px 0 14px;color:var(--danger,#A4473B)}
+.al-pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px 22px;margin-bottom:18px}
+.al-pad button{width:76px;height:76px;border-radius:50%;border:1px solid var(--linen);background:var(--white);color:var(--ink);font-size:28px;font-weight:300;font-family:inherit}
+.al-pad button:active{background:var(--linen)}
+.al-pad button[data-del]{border:0;background:none;font-size:22px}
+.al-sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
+.al-card{background:var(--rice);border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));width:100%;max-width:560px;text-align:left}
