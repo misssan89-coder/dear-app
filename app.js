@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -301,6 +301,7 @@ async function load() {
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
   S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme); S.coverStyle = await DB.getMeta('coverStyle', 'soft');
+  S.appLock = await DB.getMeta('appLock', null);
   S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
@@ -2196,7 +2197,7 @@ function keptSheet() {
     </ul>
     <p class="lbl">Not yet</p>
     <ul style="padding-left:18px;margin:0">
-      ${li('There’s no lock on the whole app yet. Anyone who can open your phone can open dear; (but not your Private journal).')}
+      ${li('The passcode in Settings stops people opening dear;, but it doesn’t scramble what’s stored on the phone. Only the Private journal is scrambled.')}
       ${li('Photos and voice notes aren’t locked, and can’t go in the Private journal yet.')}
       ${S.driveOn ? '' : li('There’s no automatic copy in the cloud yet. If the phone is lost, or it clears website data, only an export brings your memories back.')}
       ${li('Face ID, iCloud and passing your books on to family later come with the App Store version.')}
@@ -2240,6 +2241,7 @@ async function renderSettings(arg) {
     ${header('Settings & privacy', { back: 'Back', noGear: true })}
     <p class="lbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
+    <details class="setsec"${arg === 'export' ? ' open' : ''}><summary><span>Backup and storage<br><span class="small muted">${S.lastExport ? 'Last exported ' + fmtShort(S.lastExport.slice(0, 10)) : 'Never exported yet'} · export, restore, Recently deleted</span></span></summary>
     ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
     <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
     <p class="lbl">Data and storage</p>
@@ -2263,39 +2265,47 @@ async function renderSettings(arg) {
     <button class="btn ghost block" style="margin-top:14px" id="restore">Restore from a backup</button>
     <button class="btn ghost block" style="margin-top:10px" id="openshared">Open a file someone sent you</button>
     <input type="file" id="resfile" accept=".zip,application/zip" class="sr">
-    <p class="lbl">Family</p>
+</details>
+    <details class="setsec"><summary><span>Family<br><span class="small muted">Children features and Teen mode</span></span></summary>
     <div class="card">
       <label class="list-row"><span>Children features<br><span class="small muted">Kids mode and handing over a childhood file. They only appear once you mark someone as your child.</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
     </div>
-    <p class="lbl">Look</p>
+</details>
+    <details class="setsec"><summary><span>Look<br><span class="small muted">Book colours and dark mode</span></span></summary>
     <div class="card">
       <p style="margin:0 0 8px">New books start in<br><span class="small muted">Books you already have keep their colours. You can change any book’s colour in the book.</span></p>
       <div class="looks" id="lookSet" role="radiogroup" aria-label="Look for new books">${Object.keys(LOOKS).map(k => `<button class="look" role="radio" aria-checked="${(S.coverStyle || 'soft') === k}" data-look="${k}">${lookPreview(k)}<span class="lookname">${LOOKS[k].name}</span></button>`).join('')}</div>
       <p style="margin:16px 0 8px">Dark mode<br><span class="small muted">Easier on the eyes at night. Your book colours stay the same.</span></p>
       <div class="seg" role="group" aria-label="Dark mode" id="themeSeg">${[['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match phone']].map(([v, l]) => `<button aria-pressed="${(S.theme || 'light') === v}" data-t="${v}">${l}</button>`).join('')}</div>
     </div>
-    <p class="lbl">Passwords</p>
+</details>
+    <details class="setsec"><summary><span>Passcode and passwords<br><span class="small muted">${S.appLock ? 'Passcode on' : 'Passcode off'} · Private journal password</span></span></summary>
     <div class="card">
+      <button class="list-row" id="alk" style="width:100%;border:0;background:none;text-align:left"><span>${S.appLock ? 'Passcode is on' : 'Lock dear; with a passcode'}<br><span class="small muted">${S.appLock ? 'Change it or turn it off' : 'Six numbers each time you open dear;, and after a minute away'}</span></span><span>→</span></button>
       <button class="list-row" id="pvpw" style="width:100%;border:0;background:none;text-align:left"><span>${S.hasVault ? 'Change the Private password' : 'Set up a Private password'}<br><span class="small muted">${S.hasVault ? 'For Journal → 🔒 Private. You need the current password.' : 'Journal → 🔒 Private opens only with a password you choose.'}</span></span><span>→</span></button>
     </div>
     <p class="small muted" style="margin:6px 0 0">If you forget the Private password, those entries can’t be opened by anyone, dear; included. Keep it somewhere safe.</p>
-    <p class="lbl">Nudges</p>
+</details>
+    <details class="setsec"><summary><span>Nudges and dates<br><span class="small muted">${S.nudgesOn ? 'On' : 'Off'} · birthdays and anniversaries</span></span></summary>
     <div class="card">
       <label class="list-row"><span>Gentle nudges to reflect<br><span class="small muted">On Home: birthdays and anniversaries coming up, Christmas and summer, and a quiet prompt if you haven’t written for a few days. They only show inside the app.</span></span><input type="checkbox" id="nudgeOn" ${S.nudgesOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <button class="list-row" data-go="#/dates" style="width:100%;border:0;background:none;text-align:left"><span>Dates to remember</span><span>→</span></button>
     </div>
-    <p class="lbl">Bring in your journals</p>
+</details>
+    <details class="setsec"><summary><span>Bring in your journals<br><span class="small muted">Import from Day One</span></span></summary>
     <button class="btn ghost block" id="dayone">Import from Day One</button>
     <input type="file" id="dofile" accept=".zip,application/zip" class="sr">
     <p class="small muted" style="margin:6px 0 0">In Day One: Settings → Import/Export → Export → JSON. Choose the .zip here. Each Day One journal becomes a book, tags that match people are linked, and photos and audio come too. Importing again updates rather than duplicates.</p>
-    <p class="lbl">About this trial</p>
+</details>
+    <details class="setsec"><summary><span>About and start again<br><span class="small muted">Version ${VERSION}</span></span></summary>
     <div class="card small">
       <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: ordering printed books, automatic backups, Face ID, and AI prompts and summaries (those need the full app).</p>
       <p class="muted" style="margin:0">Fonts are built in, so dear; works offline and never contacts Google.</p>
     </div>
     <p class="lbl">Start again</p>
     <button class="btn danger block" id="wipe">Delete everything on this phone</button>
+    </details>
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>`;
   const q = (s) => $app.querySelector(s);
@@ -2303,6 +2313,7 @@ async function renderSettings(arg) {
   if (arg === 'export') { const x = q('#export'); x.scrollIntoView({ block: 'center' }); x.classList.add('glow'); }
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
   q('#kept').onclick = keptSheet;
+  q('#alk').onclick = () => appLockSheet();
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
@@ -2365,6 +2376,7 @@ async function renderSettings(arg) {
     $app.innerHTML = `<main class="screen full"><h1>${H('Something went wrong')}</h1><p>dear; couldn’t open its storage on this phone. If you’re in Private Browsing, open it in a normal tab or from the Home Screen.</p><p class="small muted">${esc(err.message)}</p></main>`;
     return;
   }
+  showLock();
   route();
   const seen = await DB.getMeta('seenVersion', null);
   if (seen !== VERSION) { await DB.setMeta('seenVersion', VERSION); if (seen && S.onboarded) setTimeout(() => toast(`dear; is up to date (version ${VERSION})`), 600); }
