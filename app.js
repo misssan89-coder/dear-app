@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.5.7';
+const VERSION = '0.6.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -382,9 +382,9 @@ document.addEventListener('click', (e) => {
 
 function entryCard(e, opts = {}) {
   const books = (e.bookIds || []).map(bookById).filter(Boolean).map(b => b.name);
-  const l1 = (e.body || '').split('\n')[0], cut = l1.length > 60 ? l1.slice(0, 60).replace(/\s+\S*$/, '') + '…' : l1;
+  const l1 = unfmt(e.body || '').split('\n')[0], cut = l1.length > 60 ? l1.slice(0, 60).replace(/\s+\S*$/, '') + '…' : l1;
   const title = e.title || cut || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
-  const ex = e.title ? (e.body || '') : (e.body || '').split('\n').slice(1).join(' ');
+  const ex = e.title ? unfmt(e.body || '') : unfmt(e.body || '').split('\n').slice(1).join(' ');
   return `<button class="entry${e.kind === 'kids' ? ' kidentry' : ''}" data-go="#/write/${e.id}">
     ${e._photo ? `<img class="thumb" data-media="${e._photo.id}" alt="">` : ''}
     <span style="flex:1;min-width:0">${opts.noDate ? '' : `<span class="d">${entryDateShort(e)}${books.length ? ' · ' + books.map(n => 'dear; ' + esc(n)).join(', ') : ''}${e._voice ? ' · voice' : ''}${e.kind === 'kids' ? ` · <b class="kidtag">Kids · ${esc((personById(e.author) || {}).name || 'a child')}${(() => { const k = personById(e.author), a = k && ageShort(k.birthday, e.date); return a ? ' · ' + a : ''; })()}</b>` : ''}</span>`}
@@ -540,7 +540,7 @@ function renderHome() {
       <button data-go="#/write/new?voice=1">${icon('mic', 20)} Voice</button>
       <button id="qprompt">${icon('question', 20)} Question</button>
     </div>
-    ${onThisDay.length ? `<button class="quiet" data-go="#/write/${onThisDay[0].id}"><span class="small muted">On this day, ${onThisDay[0].date.slice(0, 4)}</span><span class="serif">${esc(onThisDay[0].title || (onThisDay[0].body || '').trim().split('\n')[0].slice(0, 80) || 'A memory')}</span></button>`
+    ${onThisDay.length ? `<button class="quiet" data-go="#/write/${onThisDay[0].id}"><span class="small muted">On this day, ${onThisDay[0].date.slice(0, 4)}</span><span class="serif">${esc(onThisDay[0].title || unfmt(onThisDay[0].body || '').trim().split('\n')[0].slice(0, 80) || 'A memory')}</span></button>`
       : `<button class="quiet" data-go="#/write/new?prompt=${encodeURIComponent(prompt)}"><span class="small muted">Today’s question</span><span class="serif">${esc(prompt)}</span></button>`}
     ${homeExtra(bdays)}
     ${needsInstall ? `<div class="note" id="installnote" style="margin-top:14px"><b>Add dear; to your Home Screen</b> so your memories are kept safe. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
@@ -1267,6 +1267,9 @@ async function handOver(p) {
 
 // ---------- photos placed in the text ----------
 // Each photo can sit above the text, after a paragraph, or below the text (entry.photoPlaces[mediaId]).
+// Bold and italic: written as **bold** and *italic* in the writer, shown properly in books, Read mode and print.
+const fmt = (t) => esc(t).replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+const unfmt = (t) => (t || '').replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(/\*([^*\n]+?)\*/g, '$1');
 const paragraphs = (body) => (body || '').split(/\n+/).filter(x => x.trim());
 const photoPlace = (e, id) => (e.photoPlaces || {})[id] || 'bottom';
 function placeLabel(e, id) {
@@ -1284,7 +1287,7 @@ async function placedHTML(e, media, bodyClass, imgClass, first) {
     (p === 'top' ? at.top : n >= 0 && n < paras.length - 1 ? at[n] : at.bottom).push(img);
   }
   const group = (l) => l.length ? `<div class="${imgClass}">${l.join('')}</div>` : '';
-  return group(at.top) + paras.map((t, i) => `<div class="${bodyClass}${first && i === 0 ? ' dropcap' : ''}">${esc(t)}</div>${group(at[i])}`).join('') + group(at.bottom);
+  return group(at.top) + paras.map((t, i) => `<div class="${bodyClass}${first && i === 0 ? ' dropcap' : ''}">${fmt(t)}</div>${group(at[i])}`).join('') + group(at.bottom);
 }
 function placeSheet(e, id, onDone) {
   const paras = paragraphs(e.body), cur = photoPlace(e, id), now = cur.startsWith('p:') && +cur.slice(2) >= paras.length - 1 ? 'bottom' : cur;
@@ -1367,6 +1370,7 @@ async function renderWriter(arg) {
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
+      <button type="button" id="fmtb" aria-label="Bold" title="Bold"><b style="font-size:16px">B</b></button><button type="button" id="fmti" aria-label="Italic" title="Italic"><i class="serif" style="font-size:18px">I</i></button>
       ${S.teen ? `<button type="button" id="doodlebtn">✏︎ Doodle</button><button type="button" id="pagebtn">📒 ${e.page ? 'Edit page' : 'Scrapbook page'}</button>` : ''}
     </div>
     ${(() => { const bchip = (b) => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`;
@@ -1432,7 +1436,22 @@ async function renderWriter(arg) {
     const upto = ts.slice(0, i).map(x => x.value).concat(t.value.slice(0, lineEnd)).join('\n');
     return { before: nonEmpty(upto), atEnd: i === ts.length - 1 && !t.value.slice(lineEnd).trim() };
   };
-  flow.addEventListener('focusout', (ev) => { const t = ev.target.closest('.body-in'); if (t) writer.caret = readCaret(t); });
+  flow.addEventListener('focusout', (ev) => { const t = ev.target.closest('.body-in'); if (t && writer) writer.caret = readCaret(t); });
+  // B and I wrap the chosen words in ** or *. Tapping them keeps the keyboard and the selection.
+  const wrapSel = (mark) => {
+    const a = document.activeElement, t = a && a.matches && a.matches('#flow .body-in') ? a : writer.lastSel && writer.lastSel.t;
+    if (!t) { toast('Tap into your writing first'); return; }
+    const s0 = a === t ? t.selectionStart : writer.lastSel.s, s1 = a === t ? t.selectionEnd : writer.lastSel.e, v = t.value, sel = v.slice(s0, s1);
+    const on = sel.startsWith(mark) && sel.endsWith(mark) && sel.length > mark.length * 2;
+    const rep = on ? sel.slice(mark.length, -mark.length) : mark + sel + mark;
+    t.value = v.slice(0, s0) + rep + v.slice(s1); t.focus();
+    const c0 = sel ? s0 : s0 + mark.length, c1 = sel ? s0 + rep.length : c0; t.setSelectionRange(c0, c1);
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  flow.addEventListener('select', (ev) => { const t = ev.target.closest && ev.target.closest('.body-in'); if (t && writer) writer.lastSel = { t, s: t.selectionStart, e: t.selectionEnd }; }, true);
+  flow.addEventListener('keyup', (ev) => { const t = ev.target.closest('.body-in'); if (t && writer) writer.lastSel = { t, s: t.selectionStart, e: t.selectionEnd }; });
+  flow.addEventListener('pointerup', (ev) => { const t = ev.target.closest('.body-in'); if (t && writer) setTimeout(() => { if (writer) writer.lastSel = { t, s: t.selectionStart, e: t.selectionEnd }; }, 0); });
+  for (const [id, mark] of [['#fmtb', '**'], ['#fmti', '*']]) { const b = q(id); if (!b) continue; b.addEventListener('pointerdown', (ev) => ev.preventDefault()); b.onclick = () => wrapSel(mark); }
   writer.placeNew = (id) => {
     const a = document.activeElement, c = a && a.matches && a.matches('#flow .body-in') ? readCaret(a) : writer.caret;
     if (!c || c.atEnd) return; // no cursor, or at the very end: below the text
@@ -1751,11 +1770,12 @@ function renderPeople(arg) {
     ${S.teen ? '' : `<div class="seg" role="group" aria-label="View" style="margin-top:12px"><button aria-pressed="${peopleView === 'list'}" data-v="list">List</button><button aria-pressed="${peopleView === 'tree'}" data-v="tree">Family tree</button></div>`}
     <div style="margin-top:14px">${list}</div>
     <button class="btn ghost block" style="margin-top:14px" id="addp">Add a person</button>
-    ${S.childrenOn && !S.teen ? `<p class="lbl">Children</p>
+    ${S.childrenOn && !S.teen && kids.length ? `<p class="lbl">Children</p>
     ${kids.length ? `<div class="card">
       <button class="list-row" style="width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left" data-go="#/kids"><span>Kids mode<br><span class="small muted">Hand the phone over for questions, drawings and voice</span></span><span>→</span></button>
       <button class="list-row" style="width:100%;border:0;background:none;text-align:left" data-go="#/letters"><span>Sealed letters<br><span class="small muted">Letters that open on a day you choose</span></span><span>→</span></button>
-    </div><p class="small muted">To hand over a child’s file, open their page.</p>` : '<p class="small muted">Mark someone as your child when you add or edit them to use Kids mode, sealed letters and handover.</p>'}` : ''}
+    </div><p class="small muted">To hand over a child’s file, open their page.</p>` : ''}` : ''}
+    ${!(S.childrenOn && !S.teen && kids.length) && !S.teen ? `<p class="lbl">Letters</p><div class="card"><button class="list-row" style="width:100%;border:0;background:none;text-align:left" data-go="#/letters"><span>Sealed letters<br><span class="small muted">Write to anyone, or to future you. It opens on the day you choose.</span></span><span>→</span></button></div>` : ''}
   </main>${tabs('people')}`;
   $app.querySelector('#addp').onclick = () => personSheet();
   if (tree) drawTree($app.querySelector('#treehost'));
@@ -1938,7 +1958,7 @@ function personTimeline(p, list) {
   const rows = [];
   if (p.birthday) rows.push({ y: p.birthday.slice(0, 4), t: 'Born', d: fmtShort(p.birthday), born: true });
   [...list].filter(e => e.date).sort((a, b) => a.date.localeCompare(b.date)).forEach(e => {
-    const l1 = (e.body || '').split('\n')[0]; const t = e.title || (l1.length > 50 ? l1.slice(0, 50).replace(/\s+\S*$/, '') + '…' : l1) || 'A photo or voice note';
+    const l1 = unfmt(e.body || '').split('\n')[0]; const t = e.title || (l1.length > 50 ? l1.slice(0, 50).replace(/\s+\S*$/, '') + '…' : l1) || 'A photo or voice note';
     const a = p.birthday ? ageOn(p.birthday, e.date) : null;
     rows.push({ y: e.date.slice(0, 4), t, d: [entryDateShort(e), a !== null && a >= 0 ? 'age ' + a : ''].filter(Boolean).join(' · '), go: '#/write/' + e.id });
   });
@@ -2160,6 +2180,30 @@ async function importDayOne(file) {
   } catch (err) { close(); toast(err.message); }
 }
 
+// Plain truth about safety: what's built and working today, and what isn't yet.
+function keptSheet() {
+  const li = (t) => `<li style="margin:0 0 8px">${t}</li>`;
+  sheet(`<h2 style="margin:0 0 10px">${H('How your memories are kept')}</h2>
+    <p class="small muted" style="margin:0 0 12px">We'd rather tell you plainly than promise too much. This is how dear; works today.</p>
+    <p class="lbl" style="margin-top:4px">Working now</p>
+    <ul style="padding-left:18px;margin:0">
+      ${li('Everything stays on this phone, inside dear;. We have no server, so nothing is sent to us or anyone else.')}
+      ${li('Your Private journal has its own password and is locked (encrypted) on the phone. Without the password it can’t be read.')}
+      ${li('Files you send or hand over are locked with a code. Only someone with the code can open them.')}
+      ${li('Deleted memories, photos and people wait in Recently deleted for 30 days.')}
+      ${li('Export makes a full copy you can keep anywhere, and Restore brings it back.')}
+      ${S.driveOn ? li('A locked copy goes to your own Google Drive while the app is open.') : ''}
+    </ul>
+    <p class="lbl">Not yet</p>
+    <ul style="padding-left:18px;margin:0">
+      ${li('There’s no lock on the whole app yet. Anyone who can open your phone can open dear; (but not your Private journal).')}
+      ${li('Photos and voice notes aren’t locked, and can’t go in the Private journal yet.')}
+      ${S.driveOn ? '' : li('There’s no automatic copy in the cloud yet. If the phone is lost, or it clears website data, only an export brings your memories back.')}
+      ${li('Face ID, iCloud and passing your books on to family later come with the App Store version.')}
+    </ul>
+    <p class="small muted" style="margin:12px 0 0">Last exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. Exporting every month or so is the safest habit for now.</p>
+    <button class="btn block" data-x style="margin-top:16px">Close</button>`, (el, close) => { el.querySelector('[data-x]').onclick = close; });
+}
 // Data and storage: what dear; is using on this phone, by kind, how much room the phone allows it, and how fast it grows.
 const fmtSize = (n) => n >= 1073741824 ? (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB' : n >= 1048576 ? Math.round(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 async function storageCard(media, est) {
@@ -2209,6 +2253,7 @@ async function renderSettings(arg) {
       <div class="list-row"><span>Last exported</span><span class="muted">${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'Never'}</span></div>
     </div>
     <div class="note" style="margin-top:10px">${S.driveOn ? '<b>Saved on this phone, with a locked copy in your Google Drive.</b> Exporting now and then still gives you a copy you can open on any computer.</div>' : `<b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so export a copy now and then and keep it in iCloud Drive or Google Drive.</div>`}
+    <button class="link small" id="kept" style="margin-top:10px">How your memories are kept, honestly</button>
     <button class="btn block" style="margin-top:14px" id="export">Export everything</button>
     <p class="small muted" style="margin:6px 0 0">One .zip file: every memory as plain text, the original photos and recordings, and a file dear; can restore from. It opens on any computer.</p>
     <button class="list-row card" data-go="#/trash" style="width:100%;margin-top:14px;padding:0 16px;text-align:left"><span>Recently deleted<br><span class="small muted">Put back anything deleted in the last 30 days</span></span><span>→</span></button>
@@ -2220,7 +2265,7 @@ async function renderSettings(arg) {
     <input type="file" id="resfile" accept=".zip,application/zip" class="sr">
     <p class="lbl">Family</p>
     <div class="card">
-      <label class="list-row"><span>Children features<br><span class="small muted">Kids mode, sealed letters and handover</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <label class="list-row"><span>Children features<br><span class="small muted">Kids mode and handing over a childhood file. They only appear once you mark someone as your child.</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
     </div>
     <p class="lbl">Look</p>
@@ -2257,6 +2302,7 @@ async function renderSettings(arg) {
   q('#keepor').onchange = async (ev) => { S.keepOriginals = ev.target.checked; await DB.setMeta('keepOriginals', S.keepOriginals); renderSettings(); };
   if (arg === 'export') { const x = q('#export'); x.scrollIntoView({ block: 'center' }); x.classList.add('glow'); }
   q('#nm').onchange = async (e) => { S.name = e.target.value.trim(); await DB.setMeta('name', S.name); toast('Saved'); };
+  q('#kept').onclick = keptSheet;
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };

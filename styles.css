@@ -644,3 +644,12 @@ button.tl-t{cursor:pointer}
 .whodd > .chips .chip[aria-pressed=true]{background:transparent;color:inherit;font-weight:500}
 .whodd > .chips .chip[aria-pressed=true]::after{content:"✓";font-size:16px}
 .whodd > .chips .chip[hidden]{display:none}
+/* Wider screens (tablet, computer): tabs and the + button stay with the 560px column instead of the window edges. */
+@media (min-width:640px){
+  .tabs{padding-left:calc(50vw - 280px);padding-right:calc(50vw - 280px)}
+  .fab{right:calc(50vw - 280px + 20px)}
+  .sheet-bg,.sheetbg{align-items:center}
+  .sheet{border-radius:20px;margin-bottom:24px}
+}
+/* The keyboard shouldn't hide what you're typing into. */
+input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}

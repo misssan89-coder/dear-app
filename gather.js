@@ -70,7 +70,7 @@ function bindChapterField(el, id = 'chq') {
 }
 
 const pickRow = (e, on, note) => {
-  const title = e.title || (e.body || '').split('\n')[0].slice(0, 60) || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
+  const title = e.title || unfmt(e.body || '').split('\n')[0].slice(0, 60) || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
   return `<button class="pick" data-pk="${e.id}" aria-pressed="${on}" ${note ? 'disabled' : ''}><span class="tick" aria-hidden="true"></span><span style="flex:1;min-width:0"><span class="d">${entryDateShort(e)}${note ? ' · ' + note : ''}</span><span class="t">${e.fav ? '★ ' : ''}${esc(title)}</span></span></button>`;
 };
 
