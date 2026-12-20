@@ -86,8 +86,27 @@ function tidyTree(placed, couples, nodes, gens) {
   // Families that only join by marriage (a partner's parents) are laid out as their own block, then moved over their child.
   const tops = roots.filter(u => u.gen === gens[0] || u.kids.length);
   const loose = roots.filter(u => !tops.includes(u));
-  let left = 0;
-  for (const u of tops) { width(u); place(u, left); left += u.w + step * 0.5; }
+  // Your own family's block first. Another family joined by marriage (your mum's parents, your partner's parents) goes on the side
+  // where their son or daughter stands in their couple, so the line up to them is as short as possible.
+  tops.forEach(width);
+  const meUnit = unitOf.get('me');
+  const rootOf = (u) => { while (u && u.parent) u = u.parent; return u; };
+  const main = rootOf(meUnit) && tops.includes(rootOf(meUnit)) ? rootOf(meUnit) : tops[0];
+  let left = 0, leftEdge = 0;
+  if (main) { place(main, 0); left = main.w + step * 0.5; }
+  const linkOf = (T) => placed.find(c => c.gen > T.gen && unitOf.get(c.id) && unitOf.get(c.id).parent !== T && T.members.some(m => c.parents.includes(m.id)) && rootOf(unitOf.get(c.id)) !== T);
+  const rest = tops.filter(u => u !== main);
+  const placedSet = new Set([main]);
+  // Keep going until every family is placed: one whose child already stands somewhere goes next to that side.
+  for (let guard = 0; rest.length && guard < 200; guard++) {
+    let k = rest.findIndex(T => { const c = linkOf(T); return c && placedSet.has(rootOf(unitOf.get(c.id))); });
+    if (k < 0) k = 0;
+    const T = rest.splice(k, 1)[0], c = linkOf(T);
+    const cu = c && unitOf.get(c.id);
+    const onLeft = cu && cu.members.length > 1 && cu.members[0] === c;
+    if (onLeft) { leftEdge -= T.w + step * 0.5; place(T, leftEdge); } else { place(T, left); left += T.w + step * 0.5; }
+    placedSet.add(T);
+  }
   for (const u of loose) {
     width(u);
     const kids = placed.filter(c => u.members.some(m => c.parents.includes(m.id)) && c.gen > u.gen);
@@ -368,7 +387,7 @@ function treeBranches() {
   const down = (id, acc = new Set()) => { for (const c of kids.get(id) || []) if (!acc.has(c)) { acc.add(c); down(c, acc); } return acc; };
   const withSpouses = (s) => { for (const [a, b] of full.couples) { if (s.has(a)) s.add(b); if (s.has(b)) s.add(a); } return s; };
   const sibsOf = (root) => [...N.values()].filter(n => (full.partners.includes(root) ? n.group === 'Brothers & sisters-in-law' : me.parents.includes(root) ? n.group === 'Brothers & sisters' : false)).map(n => n.id);
-  const branch = (root) => { const s = new Set([root, 'me']); for (const a of up(root)) { s.add(a); for (const d of down(a)) s.add(d); } for (const d of down(root)) s.add(d); for (const b of sibsOf(root)) { s.add(b); for (const d of down(b)) s.add(d); for (const a of up(b)) s.add(a); } return withSpouses(s); };
+  const branch = (root) => { const s = new Set([root, 'me']); for (const a of up(root)) { s.add(a); for (const d of down(a)) s.add(d); } for (const d of down(root)) s.add(d); for (const b of sibsOf(root)) { s.add(b); for (const d of down(b)) s.add(d); for (const a of (N.get(b) || { parents: [] }).parents) s.add(a); } return withSpouses(s); };
   const me = N.get('me'), out = [];
   const close = new Set(['me', ...me.parents, ...full.partners, ...down('me')]); for (const p of me.parents) for (const d of down(p)) close.add(d);
   for (const id of full.partners) for (const d of down(id)) close.add(d);
