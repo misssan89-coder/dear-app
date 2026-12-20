@@ -56,10 +56,12 @@ function tidyTree(placed, couples, nodes, gens) {
     const lead = cands.find(m => m.me) || cands.find(m => !marriedIn(m)) || cands[0];
     u.lead = lead; u.parent = parentUnit(lead); u.parent.kids.push(u);
   }
-  // Brothers and sisters in birth order; half-brothers and sisters stay under their own parent within a couple.
+  // Brothers and sisters in birth order, half-brothers and sisters too, whichever mum or dad they share.
+  // Only someone with no order or birthday given falls back to standing under their own parent.
+  const known = (n) => { const k = birthKey(n); return k.o != null || !!k.b; };
   for (const u of units) {
     const side = (k) => { const ids = k.lead.parents; const idx = u.members.map((m, i) => ids.includes(m.id) ? i : null).filter(i => i !== null); return idx.length ? idx.reduce((s, i) => s + i, 0) / idx.length : 0; };
-    u.kids.sort((a, b) => side(a) - side(b) || byBirth(a.lead, b.lead));
+    u.kids.sort((a, b) => (known(a.lead) && known(b.lead) ? 0 : side(a) - side(b)) || byBirth(a.lead, b.lead));
   }
   // Width of a family block, in board units.
   const width = (u) => { const own = u.members.length * step; const ks = u.kids.reduce((s, k) => s + width(k), 0); return (u.w = Math.max(own, ks)); };
@@ -159,8 +161,15 @@ function treeLayout(only) {
   const sideParent = (rel) => { const s = sideOf(rel); if (s === 'mum' && mumN) return mumN; if (s === 'dad' && dadN) return dadN; return parentsGroup.length === 1 ? nodes.get(parentsGroup[0]) : null; };
   for (const g of ofGroup('Grandparents')) { const t = sideParent(g.relation); if (t && !t.manual && !t.parents.includes(g.id)) t.parents.push(g.id); }
   // Aunts and uncles share those grandparents; nieces and nephews sit under your only brother or sister.
-  const gpOn = (s) => ofGroup('Grandparents').filter(g => sideOf(g.relation) === s || (!sideOf(g.relation) && parentsGroup.length === 1)).map(g => g.id);
-  for (const n of ofGroup('Aunts & uncles')) if (!n.parents.length) n.parents = gpOn(sideOf(n.relation));
+  // Only grandparents on the side the words name; without a side, only when there is just one side to choose from.
+  const gpOn = (s) => ofGroup('Grandparents').filter(g => (s && sideOf(g.relation) === s) || (!sideOf(g.relation) && parentsGroup.length === 1)).map(g => g.id);
+  for (const n of ofGroup('Aunts & uncles')) {
+    if (n.parents.length) continue;
+    // An aunt or uncle who married in (their husband or wife has parents set) has no grandparents of yours above them.
+    const sp = personById(n.id) && personById(n.id).spouseId && nodes.get(personById(n.id).spouseId);
+    if (sp && sp.manual) continue;
+    n.parents = gpOn(sideOf(n.relation));
+  }
   const sibs = ofGroup('Brothers & sisters');
   for (const n of ofGroup('Nieces & nephews')) if (!n.parents.length && sibs.length === 1) n.parents = [sibs[0].id];
   // Married couples: someone with no generation of their own takes their husband's or wife's, and children of one are children of both.
@@ -397,18 +406,25 @@ function treeBranches(focus) {
   for (const p of me.parents) { const n = N.get(p); out.push({ k: p, t: `${n.name}’s side`, ids: branch(p) }); }
   for (const p of full.partners) { const n = N.get(p); if (n.parents.length) out.push({ k: p, t: `${n.name}’s side`, ids: branch(p) }); }
   // One person's own family, from the big tree: their parents and grandparents, brothers and sisters, husband or wife, children and grandchildren.
-  if (focus && N.get(focus) && !out.some(b => b.k === focus)) {
-    const s = new Set([focus]);
-    for (const a of up(focus)) s.add(a);
-    for (const p of N.get(focus).parents) for (const c of kids.get(p) || []) { s.add(c); for (const d of down(c)) s.add(d); }
-    for (const d of down(focus)) s.add(d);
-    out.push({ k: focus, t: `${N.get(focus).name}’s family`, ids: withSpouses(withSpouses(s)), focus: true });
+  // Everyone gets one, even someone who also has a "side" chip. Someone who married in (no parents of their own here)
+  // gets their husband's or wife's family, so they never open on an almost empty board.
+  if (focus && N.get(focus)) {
+    const fam = (id, s) => {
+      s.add(id);
+      for (const a of up(id)) s.add(a);
+      for (const p of N.get(id).parents) for (const c of kids.get(p) || []) { s.add(c); for (const d of down(c)) s.add(d); }
+      for (const d of down(id)) s.add(d);
+      return s;
+    };
+    const s = fam(focus, new Set());
+    if (!N.get(focus).parents.length) for (const [a, b] of full.couples) { const o = a === focus ? b : b === focus ? a : null; if (o && N.get(o) && N.get(o).parents.length) fam(o, s); }
+    out.push({ k: 'f:' + focus, t: `${N.get(focus).name}’s family`, ids: withSpouses(withSpouses(s)), focus: true });
   }
   return out;
 }
 let treeFocus = null;
 function drawTree(host) {
-  const branches = S.people.length >= 10 ? treeBranches(treeFocus) : [];
+  const branches = S.people.length >= 10 || treeFocus ? treeBranches(treeFocus) : [];
   if (!branches.some(b => b.k === treeBranch)) treeBranch = 'all';
   const pick = branches.find(b => b.k === treeBranch);
   const L = treeLayout(pick ? new Set([...pick.ids].filter(id => id !== 'me')) : null);
@@ -485,7 +501,7 @@ function drawTree(host) {
   };
   const flash = (id) => { const el = g.querySelector(`[data-pid="${CSS.escape(id)}"]`); if (!el) return; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 1600); };
   host.querySelector('#tsave').onclick = () => saveTreeImage(pick ? new Set([...pick.ids].filter(id => id !== 'me')) : null, pick ? pick.t : '');
-  const tbr = host.querySelector('#tbr'); tbr && (tbr.onclick = (e) => { const c = e.target.closest('[data-br]'); if (!c) return; treeBranch = c.dataset.br; if (treeBranch !== treeFocus) treeFocus = null; drawTree(host); });
+  const tbr = host.querySelector('#tbr'); tbr && (tbr.onclick = (e) => { const c = e.target.closest('[data-br]'); if (!c) return; treeBranch = c.dataset.br; if (treeBranch !== 'f:' + treeFocus) treeFocus = null; drawTree(host); });
   const on = tbr && tbr.querySelector('[aria-pressed="true"]'); if (on && treeBranch !== 'all') tbr.scrollLeft = on.offsetLeft - 16;
   const found = host.querySelector('#tfound');
   host.querySelector('#tfind').oninput = (e) => {
@@ -499,12 +515,19 @@ function drawTree(host) {
 function openNode(id) {
   // On a big tree, a tap offers to zoom into that person's own family first, like stepping into one part of a web.
   const host = document.querySelector('#treehost') || document.getElementById('tw')?.parentElement;
-  const p = id !== 'me' && personById(id);
-  if (!p || S.people.length < 10 || !host) return go(id === 'me' ? '#/settings' : '#/person/' + id);
+  if (S.people.length < 10 || !host) return go(id === 'me' ? '#/settings' : '#/person/' + id);
+  if (id === 'me') return sheet(`<h2>${H(S.name || 'You')}</h2>
+    <button class="btn block" data-fam style="margin-top:10px">Show your close family</button>
+    <button class="btn ghost block" data-page style="margin-top:10px">Open your settings</button>`, (el, close) => {
+    el.querySelector('[data-fam]').onclick = () => { close(); treeFocus = null; treeBranch = 'close'; drawTree(host); };
+    el.querySelector('[data-page]').onclick = () => { close(); go('#/settings'); };
+  });
+  const p = personById(id);
+  if (!p) return;
   sheet(`<h2>${H(p.name)}</h2>${p.relation ? `<p class="muted" style="margin-top:-6px">${esc(p.relation)}</p>` : ''}
     <button class="btn block" data-fam style="margin-top:10px">Show ${esc(p.name)}’s family</button>
     <button class="btn ghost block" data-page style="margin-top:10px">Open their page</button>`, (el, close) => {
-    el.querySelector('[data-fam]').onclick = () => { close(); treeFocus = id; treeBranch = id; drawTree(host); };
+    el.querySelector('[data-fam]').onclick = () => { close(); treeFocus = id; treeBranch = 'f:' + id; drawTree(host); };
     el.querySelector('[data-page]').onclick = () => { close(); go('#/person/' + id); };
   });
 }
