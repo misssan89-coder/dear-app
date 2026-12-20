@@ -137,6 +137,7 @@ function treeLayout(only) {
     const g = groupOf(p);
     const n = { id: p.id, name: p.name, relation: p.relation || (p.spouseId && personById(p.spouseId) ? 'Married to ' + personById(p.spouseId).name : (p.exSpouseIds || []).map(personById).filter(Boolean).map(x => 'Was married to ' + x.name)[0] || ''), color: p.color, gen: GEN_OF[g] ?? null, parents: (p.parentIds || []).filter(id => id !== p.id && (id === 'me' || personById(id)) && (!only || id === 'me' || only.has(id))), group: g };
     n.manual = n.parents.length > 0;
+    n.sub = p.deathYear ? ['d. ' + p.deathYear, n.relation].filter(Boolean).join(' · ') : n.relation;
     nodes.set(p.id, n);
   }
   const ofGroup = (g) => [...nodes.values()].filter(n => n.group === g);
@@ -325,12 +326,12 @@ function treeSvg(L) {
   for (const id of L.partners) { const p = at.get(id); if (p && me && p.y === me.y) { const [a, b] = [me, p].sort((x, y) => x.x - y.x); lines += `<path class="couple" d="M${a.x + W / 2} ${a.y}H${b.x - W / 2}" />`; } }
   for (const [ia, ib, ex] of L.couples || []) { const p = at.get(ia), q = at.get(ib); if (p && q && !p.other && p.y === q.y) { const [a, b] = [p, q].sort((x, y) => x.x - y.x); lines += ex ? `<path class="couple ex" d="M${a.x} ${a.y - H / 2}Q${(a.x + b.x) / 2} ${a.y - H / 2 - 44} ${b.x} ${b.y - H / 2}" fill="none" />` : `<path class="couple" d="M${a.x + W / 2} ${a.y}H${b.x - W / 2}" />`; } }
   const short = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
-  const nodes = L.all.map(n => `<g class="tnode${n.me ? ' me' : ''}" data-pid="${n.id}" transform="translate(${n.x - W / 2} ${n.y - H / 2})" tabindex="0" role="button" aria-label="${esc(n.name)}${n.relation && !n.me ? ', ' + esc(n.relation) : ''}">
+  const nodes = L.all.map(n => `<g class="tnode${n.me ? ' me' : ''}" data-pid="${n.id}" transform="translate(${n.x - W / 2} ${n.y - H / 2})" tabindex="0" role="button" aria-label="${esc(n.name)}${n.sub && !n.me ? ', ' + esc(n.sub) : ''}">
       <rect width="${W}" height="${H}" rx="14" />
       <circle cx="28" cy="${H / 2}" r="17" fill="${n.me ? '#F8F6F1' : (n.color || '#B5BDAC')}" />
       <text class="ini" x="28" y="${H / 2 + 7}" text-anchor="middle">${esc((n.name[0] || '?'))}</text>
-      <text class="nm" x="52" y="${n.relation && !n.me ? H / 2 - 1 : H / 2 + 6}">${esc(short(n.name, 11))}</text>
-      ${n.relation && !n.me ? `<text class="rl" x="52" y="${H / 2 + 15}">${esc(short(n.relation, 14))}</text>` : ''}
+      <text class="nm" x="52" y="${n.sub && !n.me ? H / 2 - 1 : H / 2 + 6}">${esc(short(n.name, 11))}</text>
+      ${n.sub && !n.me ? `<text class="rl" x="52" y="${H / 2 + 15}">${esc(short(n.sub, 14))}</text>` : ''}
     </g>`).join('');
   const lx = Math.min(...L.all.map(n => n.x)) - W / 2;
   const labels = L.labels.map(l => `<text class="glbl" x="${lx}" y="${l.y - H / 2 - 12}">${esc(l.text.toUpperCase())}</text>`).join('');
@@ -377,8 +378,8 @@ async function treeImage(only, sub) {
     g.fillStyle = ink; g.textAlign = 'center'; g.font = "italic 19px 'Instrument Serif', Georgia, serif"; g.fillText(n.name[0] || '?', x + 28, y + H / 2 + 7);
     g.textAlign = 'left'; g.fillStyle = n.me ? rice : ink;
     const nf = "italic 18px 'Instrument Serif', Georgia, serif";
-    g.fillText(fit(n.name, W - 60, nf), x + 52, y + (n.relation && !n.me ? H / 2 - 1 : H / 2 + 6));
-    if (n.relation && !n.me) { const rf = "11px Inter, system-ui, sans-serif"; g.fillStyle = muted; g.fillText(fit(n.relation, W - 60, rf), x + 52, y + H / 2 + 15); }
+    g.fillText(fit(n.name, W - 60, nf), x + 52, y + (n.sub && !n.me ? H / 2 - 1 : H / 2 + 6));
+    if (n.sub && !n.me) { const rf = "11px Inter, system-ui, sans-serif"; g.fillStyle = muted; g.fillText(fit(n.sub, W - 60, rf), x + 52, y + H / 2 + 15); }
   }
   g.textAlign = 'center'; g.fillStyle = stone; g.font = "13px Inter, system-ui, sans-serif"; g.fillText('dear;', (x0 + x1) / 2, y1 - 26);
   return new Promise(res => c.toBlob(res, 'image/png'));

@@ -46,7 +46,7 @@ function dateLine(d, n) {
 }
 function writeLinkFor(d, n) {
   const q = d.me ? (n.years ? `You turn ${n.years}. What did this last year teach you?` : 'Another year. What did this one teach you?')
-    : d.kind === 'birthday' ? `${(personById(d.personId) || {}).name || 'They'} turns ${n.years}. What are they like right now?`
+    : d.kind === 'birthday' ? ((personById(d.personId) || {}).deathYear ? `${personById(d.personId).name} would have been ${n.years}. What do you remember about them?` : `${(personById(d.personId) || {}).name || 'They'} turns ${n.years}. What are they like right now?`)
     : d.kind === 'anniversary' ? `${d.title}: ${n.years ? n.years + ' year' + (n.years === 1 ? '' : 's') + '. ' : ''}What do you remember about that day?`
     : d.kind === 'first' ? `${d.title}. Tell the story of that first time.`
     : `${d.title}. What do you want to remember about it?`;
