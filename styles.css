@@ -126,6 +126,7 @@ h3{font-size:17px}
 .field{display:block;margin:14px 0}
 .field span{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
 .field input,.field select{width:100%;min-height:48px;border:1px solid var(--linen);border-radius:12px;padding:0 14px;background:var(--white);font-size:16px}
+.field textarea{width:100%;border:1px solid var(--linen);border-radius:12px;padding:12px 14px;background:var(--white);font-size:16px;font-family:inherit;line-height:1.45;resize:vertical}
 
 .sheet-bg{position:fixed;inset:0;background:rgba(48,49,45,.35);z-index:30;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--rice);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:20px 20px calc(var(--safe-bottom) + 20px);max-height:90vh;overflow:auto}

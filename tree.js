@@ -13,7 +13,7 @@ function birthKey(n) {
   if (n.me) return { o: S.myBirthOrder ? +S.myBirthOrder : null, b: S.myBirthday || '' };
   const p = personById(n.id) || {};
   const typed = /(?:\/|#)\s*0*(\d{1,2})\b/.exec(p.relation || '');
-  return { o: p.birthOrder ? +p.birthOrder : typed ? +typed[1] : null, b: p.birthday || '' };
+  return { o: p.birthOrder ? +p.birthOrder : typed ? +typed[1] : null, b: p.birthday || (p.birthYear ? p.birthYear + '-07-01' : '') };
 }
 function byBirth(a, b) {
   const ka = birthKey(a), kb = birthKey(b);
