@@ -159,8 +159,15 @@ function treeLayout(only) {
   const sideParent = (rel) => { const s = sideOf(rel); if (s === 'mum' && mumN) return mumN; if (s === 'dad' && dadN) return dadN; return parentsGroup.length === 1 ? nodes.get(parentsGroup[0]) : null; };
   for (const g of ofGroup('Grandparents')) { const t = sideParent(g.relation); if (t && !t.manual && !t.parents.includes(g.id)) t.parents.push(g.id); }
   // Aunts and uncles share those grandparents; nieces and nephews sit under your only brother or sister.
-  const gpOn = (s) => ofGroup('Grandparents').filter(g => sideOf(g.relation) === s || (!sideOf(g.relation) && parentsGroup.length === 1)).map(g => g.id);
-  for (const n of ofGroup('Aunts & uncles')) if (!n.parents.length) n.parents = gpOn(sideOf(n.relation));
+  // Only grandparents on the side the words name; without a side, only when there is just one side to choose from.
+  const gpOn = (s) => ofGroup('Grandparents').filter(g => (s && sideOf(g.relation) === s) || (!sideOf(g.relation) && parentsGroup.length === 1)).map(g => g.id);
+  for (const n of ofGroup('Aunts & uncles')) {
+    if (n.parents.length) continue;
+    // An aunt or uncle who married in (their husband or wife has parents set) has no grandparents of yours above them.
+    const sp = personById(n.id) && personById(n.id).spouseId && nodes.get(personById(n.id).spouseId);
+    if (sp && sp.manual) continue;
+    n.parents = gpOn(sideOf(n.relation));
+  }
   const sibs = ofGroup('Brothers & sisters');
   for (const n of ofGroup('Nieces & nephews')) if (!n.parents.length && sibs.length === 1) n.parents = [sibs[0].id];
   // Married couples: someone with no generation of their own takes their husband's or wife's, and children of one are children of both.
