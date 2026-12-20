@@ -8,6 +8,105 @@ const GEN_NAME = { '-3': 'Great-grandparents', '-2': 'Grandparents', '-1': 'Pare
 // Works out who sits where. Generations come from "who they are to you", or from the parents set on a person.
 // Which side of the family someone is on, from words like "mum's side", "maternal", "ngoại" (mum's side) or "nội" (dad's side).
 const sideOf = (rel) => /mum|mom|mother|maternal|ngoại|ngoai/i.test(rel || '') ? 'mum' : /dad|father|paternal|nội|noi/i.test(rel || '') ? 'dad' : '';
+// Birth order: the number set on the person ("1" = eldest), or one typed after a slash in "who they are" (e.g. "Uncle /05"), else their birthday.
+function birthKey(n) {
+  if (n.me) return { o: S.myBirthOrder ? +S.myBirthOrder : null, b: S.myBirthday || '' };
+  const p = personById(n.id) || {};
+  const typed = /(?:\/|#)\s*0*(\d{1,2})\b/.exec(p.relation || '');
+  return { o: p.birthOrder ? +p.birthOrder : typed ? +typed[1] : null, b: p.birthday || '' };
+}
+function byBirth(a, b) {
+  const ka = birthKey(a), kb = birthKey(b);
+  if (ka.o != null && kb.o != null && ka.o !== kb.o) return ka.o - kb.o;
+  if (ka.b && kb.b && ka.b !== kb.b) return ka.b < kb.b ? -1 : 1;
+  if (ka.o != null && kb.o == null && kb.b === '') return -1;
+  if (kb.o != null && ka.o == null && ka.b === '') return 1;
+  return a.x - b.x;
+}
+
+// A neat final layout: each family is a block, children sit side by side under their own parents, eldest on the left,
+// and parents are centred over their children. Couples (and former partners) stay together in the order worked out above.
+function tidyTree(placed, couples, nodes, gens) {
+  const step = TREE.W + TREE.GAP;
+  const rowOf = new Map(placed.map(n => [n.id, n]));
+  // Units: everyone joined by marriage in the same row, in their current left-to-right order.
+  const unitOf = new Map(), units = [];
+  for (const n of [...placed].sort((a, b) => a.gen - b.gen || a.x - b.x)) {
+    if (unitOf.has(n.id)) continue;
+    const comp = [n], seen = new Set([n.id]);
+    for (let i = 0; i < comp.length; i++) for (const [a, b] of couples) {
+      const o = a.id === comp[i].id ? b : b.id === comp[i].id ? a : null;
+      if (o && !seen.has(o.id) && rowOf.has(o.id) && o.gen === n.gen) { seen.add(o.id); comp.push(o); }
+    }
+    comp.sort((a, b) => a.x - b.x);
+    const u = { members: comp, gen: n.gen, kids: [], parent: null };
+    comp.forEach(m => unitOf.set(m.id, u)); units.push(u);
+  }
+  const marriedIn = (m) => /Partner|in-law/.test(m.group || '');
+  const parentUnit = (m) => {
+    const ps = m.parents.map(id => rowOf.get(id)).filter(p => p && p.gen < m.gen);
+    if (!ps.length) return null;
+    const count = new Map(); for (const p of ps) { const u = unitOf.get(p.id); count.set(u, (count.get(u) || 0) + 1); }
+    return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].members[0].x - b[0].members[0].x)[0][0];
+  };
+  // Which of a couple the family hangs from: you first, then whoever was born into the family, then anyone with parents.
+  for (const u of units) {
+    const cands = u.members.filter(m => parentUnit(m));
+    if (!cands.length) continue;
+    const lead = cands.find(m => m.me) || cands.find(m => !marriedIn(m)) || cands[0];
+    u.lead = lead; u.parent = parentUnit(lead); u.parent.kids.push(u);
+  }
+  // Brothers and sisters in birth order; half-brothers and sisters stay under their own parent within a couple.
+  for (const u of units) {
+    const side = (k) => { const ids = k.lead.parents; const idx = u.members.map((m, i) => ids.includes(m.id) ? i : null).filter(i => i !== null); return idx.length ? idx.reduce((s, i) => s + i, 0) / idx.length : 0; };
+    u.kids.sort((a, b) => side(a) - side(b) || byBirth(a.lead, b.lead));
+  }
+  // Width of a family block, in board units.
+  const width = (u) => { const own = u.members.length * step; const ks = u.kids.reduce((s, k) => s + width(k), 0); return (u.w = Math.max(own, ks)); };
+  const place = (u, left) => {
+    let center;
+    if (u.kids.length) {
+      const span = u.kids.reduce((s, k) => s + k.w, 0);
+      let x = left + (u.w - span) / 2;
+      for (const k of u.kids) { place(k, x); x += k.w; }
+      // Centre over the children who hang from this couple's middle.
+      const leads = u.kids.map(k => k.lead.x);
+      center = (Math.min(...leads) + Math.max(...leads)) / 2;
+    } else center = left + u.w / 2;
+    // The member the line comes down from stands over the centre: the couple's middle, or the lead parent.
+    const m = u.members.length;
+    u.members.forEach((n, i) => { n.x = center + (i - (m - 1) / 2) * step; });
+    // A child unit lines up its lead (the one born into this family) over its own children's span; keep within the block.
+    const lo = left + step / 2, hi = left + u.w - step / 2;
+    const minX = Math.min(...u.members.map(n => n.x)), maxX = Math.max(...u.members.map(n => n.x));
+    const fix = minX < lo ? lo - minX : maxX > hi ? hi - maxX : 0;
+    u.members.forEach(n => n.x += fix);
+  };
+  const roots = units.filter(u => !u.parent).sort((a, b) => a.gen - b.gen || a.members[0].x - b.members[0].x);
+  // Families that only join by marriage (a partner's parents) are laid out as their own block, then moved over their child.
+  const tops = roots.filter(u => u.gen === gens[0] || u.kids.length);
+  const loose = roots.filter(u => !tops.includes(u));
+  let left = 0;
+  for (const u of tops) { width(u); place(u, left); left += u.w + step * 0.5; }
+  for (const u of loose) {
+    width(u);
+    const kids = placed.filter(c => u.members.some(m => c.parents.includes(m.id)) && c.gen > u.gen);
+    if (kids.length) { const xs = kids.map(c => c.x); const c = (Math.min(...xs) + Math.max(...xs)) / 2; place(u, c - u.w / 2); }
+    else { place(u, left); left += u.w + step * 0.5; }
+  }
+  // Nothing may overlap in a row: push apart, keeping the order.
+  for (const g of gens) {
+    const row = placed.filter(n => n.gen === g).sort((a, b) => a.x - b.x);
+    for (let i = 1; i < row.length; i++) if (row[i].x < row[i - 1].x + step) {
+      const d = row[i - 1].x + step - row[i].x;
+      // Move the whole rest of the row and everything hanging below it, so children stay under their parents.
+      const moved = new Set();
+      const shiftDown = (u) => { if (moved.has(u)) return; moved.add(u); u.members.forEach(n => n.x += d); u.kids.forEach(shiftDown); };
+      for (let j = i; j < row.length; j++) shiftDown(unitOf.get(row[j].id));
+    }
+  }
+}
+
 function treeLayout(only) {
   const nodes = new Map();
   nodes.set('me', { id: 'me', name: S.name || 'You', relation: 'You', gen: 0, parents: [], me: true });
@@ -147,6 +246,7 @@ function treeLayout(only) {
   for (let it = 0; it < 3; it++) for (const g of gens) placeRow(g, it);
   // One last pass for everyone above the bottom row, so parents end up centred over where their children finally stand.
   for (const g of gens.slice(0, -1).reverse()) placeRow(g, 3);
+  tidyTree(placed, [...couples, ...partners.map(id => nodes.get(id)).filter(p => p && p.gen === 0).map(p => [me, p, false])], nodes, gens);
   const top = gens[0];
   placed.forEach(n => n.y = (n.gen - top) * TREE.ROW);
   // Friends and others: a row of their own at the bottom.
