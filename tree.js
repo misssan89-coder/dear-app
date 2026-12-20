@@ -380,7 +380,7 @@ async function saveTreeImage(only, sub) {
 
 // Branches of a big family: who is related through one person (their ancestors, everyone descended from those, and you).
 let treeBranch = 'all';
-function treeBranches() {
+function treeBranches(focus) {
   const full = treeLayout(), N = full.nodes, kids = new Map();
   for (const n of N.values()) for (const p of n.parents) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(n.id); }
   const up = (id, acc = new Set()) => { for (const p of (N.get(id) || { parents: [] }).parents) if (!acc.has(p)) { acc.add(p); up(p, acc); } return acc; };
@@ -394,10 +394,19 @@ function treeBranches() {
   out.push({ k: 'close', t: 'Close family', ids: withSpouses(close) });
   for (const p of me.parents) { const n = N.get(p); out.push({ k: p, t: `${n.name}’s side`, ids: branch(p) }); }
   for (const p of full.partners) { const n = N.get(p); if (n.parents.length) out.push({ k: p, t: `${n.name}’s side`, ids: branch(p) }); }
+  // One person's own family, from the big tree: their parents and grandparents, brothers and sisters, husband or wife, children and grandchildren.
+  if (focus && N.get(focus) && !out.some(b => b.k === focus)) {
+    const s = new Set([focus]);
+    for (const a of up(focus)) s.add(a);
+    for (const p of N.get(focus).parents) for (const c of kids.get(p) || []) { s.add(c); for (const d of down(c)) s.add(d); }
+    for (const d of down(focus)) s.add(d);
+    out.push({ k: focus, t: `${N.get(focus).name}’s family`, ids: withSpouses(withSpouses(s)), focus: true });
+  }
   return out;
 }
+let treeFocus = null;
 function drawTree(host) {
-  const branches = S.people.length >= 10 ? treeBranches() : [];
+  const branches = S.people.length >= 10 ? treeBranches(treeFocus) : [];
   if (!branches.some(b => b.k === treeBranch)) treeBranch = 'all';
   const pick = branches.find(b => b.k === treeBranch);
   const L = treeLayout(pick ? new Set([...pick.ids].filter(id => id !== 'me')) : null);
@@ -474,7 +483,8 @@ function drawTree(host) {
   };
   const flash = (id) => { const el = g.querySelector(`[data-pid="${CSS.escape(id)}"]`); if (!el) return; el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 1600); };
   host.querySelector('#tsave').onclick = () => saveTreeImage(pick ? new Set([...pick.ids].filter(id => id !== 'me')) : null, pick ? pick.t : '');
-  const tbr = host.querySelector('#tbr'); tbr && (tbr.onclick = (e) => { const c = e.target.closest('[data-br]'); if (!c) return; treeBranch = c.dataset.br; drawTree(host); });
+  const tbr = host.querySelector('#tbr'); tbr && (tbr.onclick = (e) => { const c = e.target.closest('[data-br]'); if (!c) return; treeBranch = c.dataset.br; if (treeBranch !== treeFocus) treeFocus = null; drawTree(host); });
+  const on = tbr && tbr.querySelector('[aria-pressed="true"]'); if (on && treeBranch !== 'all') tbr.scrollLeft = on.offsetLeft - 16;
   const found = host.querySelector('#tfound');
   host.querySelector('#tfind').oninput = (e) => {
     const q = e.target.value.trim().toLowerCase();
@@ -484,4 +494,15 @@ function drawTree(host) {
   };
   found.onclick = (e) => { const c = e.target.closest('[data-f]'); if (!c) return; const n = L.all.find(x => x.id === c.dataset.f); centerOn(n, Math.max(k, 1), true); flash(n.id); };
 }
-function openNode(id) { go(id === 'me' ? '#/settings' : '#/person/' + id); }
+function openNode(id) {
+  // On a big tree, a tap offers to zoom into that person's own family first, like stepping into one part of a web.
+  const host = document.querySelector('#treehost') || document.getElementById('tw')?.parentElement;
+  const p = id !== 'me' && personById(id);
+  if (!p || S.people.length < 10 || !host) return go(id === 'me' ? '#/settings' : '#/person/' + id);
+  sheet(`<h2>${H(p.name)}</h2>${p.relation ? `<p class="muted" style="margin-top:-6px">${esc(p.relation)}</p>` : ''}
+    <button class="btn block" data-fam style="margin-top:10px">Show ${esc(p.name)}’s family</button>
+    <button class="btn ghost block" data-page style="margin-top:10px">Open their page</button>`, (el, close) => {
+    el.querySelector('[data-fam]').onclick = () => { close(); treeFocus = id; treeBranch = id; drawTree(host); };
+    el.querySelector('[data-page]').onclick = () => { close(); go('#/person/' + id); };
+  });
+}
