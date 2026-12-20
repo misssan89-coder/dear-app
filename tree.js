@@ -187,6 +187,8 @@ function treeLayout(only) {
       const gs = n.parents.map(id => nodes.get(id)).filter(x => x && x.gen !== null).map(x => x.gen);
       if (gs.length) n.gen = Math.max(...gs) + 1;
     }
+    // A husband or wife who married in takes their partner's row once that partner has one (like a cousin's wife).
+    for (const [x, y] of couples) { if (x.gen === null && y.gen !== null && !x.manual) x.gen = y.gen; if (y.gen === null && x.gen !== null && !y.manual) y.gen = x.gen; }
   }
   for (const n of nodes.values()) if (n.gen === null) others.push(n);
   const placed = [...nodes.values()].filter(n => n.gen !== null);
