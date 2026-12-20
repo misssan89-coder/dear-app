@@ -56,10 +56,12 @@ function tidyTree(placed, couples, nodes, gens) {
     const lead = cands.find(m => m.me) || cands.find(m => !marriedIn(m)) || cands[0];
     u.lead = lead; u.parent = parentUnit(lead); u.parent.kids.push(u);
   }
-  // Brothers and sisters in birth order; half-brothers and sisters stay under their own parent within a couple.
+  // Brothers and sisters in birth order, half-brothers and sisters too, whichever mum or dad they share.
+  // Only someone with no order or birthday given falls back to standing under their own parent.
+  const known = (n) => { const k = birthKey(n); return k.o != null || !!k.b; };
   for (const u of units) {
     const side = (k) => { const ids = k.lead.parents; const idx = u.members.map((m, i) => ids.includes(m.id) ? i : null).filter(i => i !== null); return idx.length ? idx.reduce((s, i) => s + i, 0) / idx.length : 0; };
-    u.kids.sort((a, b) => side(a) - side(b) || byBirth(a.lead, b.lead));
+    u.kids.sort((a, b) => (known(a.lead) && known(b.lead) ? 0 : side(a) - side(b)) || byBirth(a.lead, b.lead));
   }
   // Width of a family block, in board units.
   const width = (u) => { const own = u.members.length * step; const ks = u.kids.reduce((s, k) => s + width(k), 0); return (u.w = Math.max(own, ks)); };
