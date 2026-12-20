@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.6.3';
+const VERSION = '0.6.4';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1915,7 +1915,10 @@ function personSheet(p) {
     const ff = el.querySelector('#pfam'); ff && (ff.oninput = () => { const q = ff.value.trim().toLowerCase(); q && el.querySelectorAll('.pickdd').forEach(d => d.open = true); el.querySelectorAll('#ppar .chip, #pkids .chip, #pspouse .chip, #pex .chip').forEach(c => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q) && c.getAttribute('aria-pressed') !== 'true'; }); });
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
-      const name = el.querySelector('#pn').value.trim(); if (!name) return;
+      const name = el.querySelector('#pn').value.trim(); if (!name) { toast('Type their name first'); el.querySelector('#pn').focus(); return; }
+      try { await savePerson(name); } catch (err) { console.error(err); toast('Couldn’t save: ' + (err && (err.message || err.name) || 'unknown error')); }
+    };
+    const savePerson = async (name) => {
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
       rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.birthOrder = parseInt(el.querySelector('#pord').value, 10) || null; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
