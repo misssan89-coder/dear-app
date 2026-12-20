@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -300,7 +300,7 @@ async function load() {
   S.childrenOn = await DB.getMeta('childrenOn', true);
   S.teen = await DB.getMeta('teen', false);
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
-  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme); S.coverStyle = await DB.getMeta('coverStyle', 'soft');
+  S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.myBirthOrder = await DB.getMeta('myBirthOrder', null); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme); S.coverStyle = await DB.getMeta('coverStyle', 'soft');
   S.appLock = await DB.getMeta('appLock', null);
   S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
@@ -1877,6 +1877,7 @@ function personSheet(p) {
     <label class="field"><span>Name</span><input id="pn" value="${esc(p ? p.name : '')}" autocomplete="off"></label>
     <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum, Grandad"></label>
     <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
+    <label class="field"><span>Order among their brothers and sisters (1 = eldest, optional)</span><input id="pord" type="number" inputmode="numeric" min="1" max="30" value="${esc(p && p.birthOrder ? String(p.birthOrder) : '')}" placeholder="Puts them in order on the family tree"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
     ${babyFields(p)}
     ${p ? '' : `<p class="small muted" style="margin:14px 0 4px">Their pages (optional). These stay under their name in People, and go into a book only when you add them to one.</p>`}
@@ -1916,7 +1917,7 @@ function personSheet(p) {
     el.querySelector('[data-ok]').onclick = async () => {
       const name = el.querySelector('#pn').value.trim(); if (!name) return;
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.birthOrder = parseInt(el.querySelector('#pord').value, 10) || null; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       // Married to: kept on both people, and taken off anyone either was married to before.
       const oldSp = rec.spouseId || '';
@@ -2062,7 +2063,7 @@ async function makeExportZip({ entries, books, people, media, name, meta }) {
 }
 async function buildExport() {
   const [entries, books, people, media, metaRows] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media'), DB.all('meta')]);
-  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'theme' || r.key === 'coverStyle' || r.key === 'myBirthday' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
+  const meta = {}; metaRows.filter(r => r.key === 'goals' || r.key === 'hiddenLately' || r.key === 'kidQs' || r.key === 'dates' || r.key === 'nudgesOn' || r.key === 'theme' || r.key === 'coverStyle' || r.key === 'myBirthday' || r.key === 'myBirthOrder' || r.key === 'privateVault' || r.key.startsWith('plan-')).forEach(r => meta[r.key] = r.value);
   const blob = await makeExportZip({ entries, books, people, media, name: S.name, meta });
   return { blob, counts: { entries: entries.length, media: media.length } };
 }
@@ -2240,7 +2241,7 @@ async function renderSettings(arg) {
   $app.innerHTML = `<main class="screen">
     ${header('Settings & privacy', { back: 'Back', noGear: true })}
     <p class="lbl">You</p>
-    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
+    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label><label class="field" style="margin:12px 0 0"><span>Your place among your brothers and sisters (1 = eldest)</span><input id="myord" type="number" inputmode="numeric" min="1" max="30" value="${esc(S.myBirthOrder ? String(S.myBirthOrder) : '')}" placeholder="Puts you in order on the family tree"></label></div>
     <details class="setsec"${arg === 'export' ? ' open' : ''}><summary><span>Backup and storage<br><span class="small muted">${S.lastExport ? 'Last exported ' + fmtShort(S.lastExport.slice(0, 10)) : 'Never exported yet'} · export, restore, Recently deleted</span></span></summary>
     ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
     <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
@@ -2316,6 +2317,7 @@ async function renderSettings(arg) {
   q('#alk').onclick = () => appLockSheet();
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
+  q('#myord').onchange = async (e) => { S.myBirthOrder = parseInt(e.target.value, 10) || null; await DB.setMeta('myBirthOrder', S.myBirthOrder); toast('Saved'); };
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
   q('#themeSeg').onclick = async (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; applyTheme(S.theme); await DB.setMeta('theme', S.theme); q('#themeSeg').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === S.theme)); };
   q('#lookSet').onclick = async (e) => { const b = e.target.closest('[data-look]'); if (!b) return; S.coverStyle = b.dataset.look; await DB.setMeta('coverStyle', S.coverStyle); q('#lookSet').querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-checked', x.dataset.look === S.coverStyle)); toast('New books will start in ' + LOOKS[S.coverStyle].name); };
