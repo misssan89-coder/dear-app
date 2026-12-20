@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.6.3';
+const VERSION = '0.6.5';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -272,6 +272,14 @@ function ageOn(birthday, onDate) {
   if (d.getMonth() < b.getMonth() || (d.getMonth() === b.getMonth() && d.getDate() < b.getDate())) a--;
   return a;
 }
+// Age from a full birthday, or roughly from just a birth year ("about 60").
+function ageText(p, onDate) {
+  if (p.birthday) { const a = ageOn(p.birthday, onDate); return a !== null && a >= 0 ? 'age ' + a : ''; }
+  if (!p.birthYear) return '';
+  const a = (onDate ? +onDate.slice(0, 4) : new Date().getFullYear()) - p.birthYear;
+  return a >= 1 ? 'about ' + a : a === 0 ? 'baby' : '';
+}
+const bornText = (p) => p.birthday ? 'born ' + fmtShort(p.birthday) : p.birthYear ? 'born ' + p.birthYear : '';
 const bookById = (id) => S.books.find(b => b.id === id);
 const personById = (id) => S.people.find(p => p.id === id);
 const sortNewest = (a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date + (a.createdAt || ''));
@@ -1757,8 +1765,8 @@ function groupOf(p) {
 }
 let peopleView = 'list';
 function personRow(p) {
-  const n = S.entries.filter(e => (e.peopleIds || []).includes(p.id) || S.books.some(b => b.personId === p.id && (e.bookIds || []).includes(b.id))).length; const a = ageOn(p.birthday);
-  return `<button class="person" data-go="#/person/${p.id}"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span><span style="flex:1"><span class="serif">${esc(p.name)}</span><span class="small muted">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', n + ' memor' + (n === 1 ? 'y' : 'ies')].filter(Boolean).map(esc).join(' · ')}</span></span></button>`;
+  const n = S.entries.filter(e => (e.peopleIds || []).includes(p.id) || S.books.some(b => b.personId === p.id && (e.bookIds || []).includes(b.id))).length;
+  return `<button class="person" data-go="#/person/${p.id}"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span><span style="flex:1"><span class="serif">${esc(p.name)}</span><span class="small muted">${[p.relation, ageText(p), n + ' memor' + (n === 1 ? 'y' : 'ies')].filter(Boolean).map(esc).join(' · ')}</span></span></button>`;
 }
 function renderPeople(arg) {
   const kids = children();
@@ -1876,7 +1884,8 @@ function personSheet(p) {
   sheet(`<h2>${H(p ? 'Edit ' + p.name : 'Add a person')}</h2>
     <label class="field"><span>Name</span><input id="pn" value="${esc(p ? p.name : '')}" autocomplete="off"></label>
     <label class="field"><span>Who they are to you (optional)</span><input id="pr" value="${esc(p ? p.relation : '')}" placeholder="e.g. Son, Partner, Mum, Grandad"></label>
-    <label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label>
+    <div id="pbday"${p && !p.birthday && p.birthYear ? ' hidden' : ''}><label class="field"><span>Birthday (optional)</span><input id="pb" type="date" value="${esc(p ? p.birthday : '')}"></label><button class="link small" type="button" id="pyrbtn" style="margin-top:-4px">Only know the year?</button></div>
+    <div id="pyrwrap"${p && !p.birthday && p.birthYear ? '' : ' hidden'}><label class="field"><span>Year they were born (optional)</span><input id="pyear" type="number" inputmode="numeric" min="1800" max="${new Date().getFullYear()}" placeholder="e.g. 1958" value="${esc(p && p.birthYear ? String(p.birthYear) : '')}"></label><button class="link small" type="button" id="pdaybtn" style="margin-top:-4px">I know the full date</button></div>
     <label class="field"><span>Order among their brothers and sisters (1 = eldest, optional)</span><input id="pord" type="number" inputmode="numeric" min="1" max="30" value="${esc(p && p.birthOrder ? String(p.birthOrder) : '')}" placeholder="Puts them in order on the family tree"></label>
     <label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pchild" ${p && p.isChild ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>This is my child</span></label>
     ${babyFields(p)}
@@ -1913,11 +1922,16 @@ function personSheet(p) {
     el.querySelector('#pspouse').onclick = (e) => { const c = e.target.closest('[data-sp]'); if (!c) return; spouse = spouse === c.dataset.sp ? '' : c.dataset.sp; if (spouse) exes.delete(spouse); paintEx(); };
     el.querySelector('#pkids').onclick = (e) => { const c = e.target.closest('[data-kid]'); if (!c) return; const on = !kidsSet.has(c.dataset.kid); on ? kidsSet.add(c.dataset.kid) : kidsSet.delete(c.dataset.kid); c.setAttribute('aria-pressed', on); };
     const ff = el.querySelector('#pfam'); ff && (ff.oninput = () => { const q = ff.value.trim().toLowerCase(); q && el.querySelectorAll('.pickdd').forEach(d => d.open = true); el.querySelectorAll('#ppar .chip, #pkids .chip, #pspouse .chip, #pex .chip').forEach(c => { c.hidden = !!q && !c.textContent.toLowerCase().includes(q) && c.getAttribute('aria-pressed') !== 'true'; }); });
+    el.querySelector('#pyrbtn').onclick = () => { el.querySelector('#pbday').hidden = true; el.querySelector('#pyrwrap').hidden = false; const d = el.querySelector('#pb').value; if (d) el.querySelector('#pyear').value = d.slice(0, 4); el.querySelector('#pb').value = ''; el.querySelector('#pyear').focus(); };
+    el.querySelector('#pdaybtn').onclick = () => { el.querySelector('#pyrwrap').hidden = true; el.querySelector('#pbday').hidden = false; };
     el.querySelector('[data-x]').onclick = close;
     el.querySelector('[data-ok]').onclick = async () => {
-      const name = el.querySelector('#pn').value.trim(); if (!name) return;
+      const name = el.querySelector('#pn').value.trim(); if (!name) { toast('Type their name first'); el.querySelector('#pn').focus(); return; }
+      try { await savePerson(name); } catch (err) { console.error(err); toast('Couldn’t save: ' + (err && (err.message || err.name) || 'unknown error')); }
+    };
+    const savePerson = async (name) => {
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pb').value; rec.birthOrder = parseInt(el.querySelector('#pord').value, 10) || null; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pyrwrap').hidden ? el.querySelector('#pb').value : ''; { const y = parseInt(el.querySelector('#pyear').value, 10); if (!rec.birthday && y >= 1800 && y <= new Date().getFullYear()) rec.birthYear = y; else delete rec.birthYear; } rec.birthOrder = parseInt(el.querySelector('#pord').value, 10) || null; rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       // Married to: kept on both people, and taken off anyone either was married to before.
       const oldSp = rec.spouseId || '';
@@ -1959,14 +1973,13 @@ function passageSheet(p, key) {
 function personTimeline(p, list) {
   const rows = [];
   if (p.birthday) rows.push({ y: p.birthday.slice(0, 4), t: 'Born', d: fmtShort(p.birthday), born: true });
+  else if (p.birthYear) rows.push({ y: String(p.birthYear), t: 'Born', d: '', born: true });
   [...list].filter(e => e.date).sort((a, b) => a.date.localeCompare(b.date)).forEach(e => {
     const l1 = unfmt(e.body || '').split('\n')[0]; const t = e.title || (l1.length > 50 ? l1.slice(0, 50).replace(/\s+\S*$/, '') + '…' : l1) || 'A photo or voice note';
-    const a = p.birthday ? ageOn(p.birthday, e.date) : null;
-    rows.push({ y: e.date.slice(0, 4), t, d: [entryDateShort(e), a !== null && a >= 0 ? 'age ' + a : ''].filter(Boolean).join(' · '), go: '#/write/' + e.id });
+    rows.push({ y: e.date.slice(0, 4), t, d: [entryDateShort(e), ageText(p, e.date)].filter(Boolean).join(' · '), go: '#/write/' + e.id });
   });
   if (rows.length < 2) return '';
-  const a = ageOn(p.birthday);
-  rows.push({ y: String(new Date().getFullYear()), t: 'Today', d: a !== null && a >= 0 ? 'age ' + a : '', now: true });
+  rows.push({ y: String(new Date().getFullYear()), t: 'Today', d: ageText(p), now: true });
   let last = '';
   return `<details class="tline" open><summary><span class="lbl" style="margin:0">${esc(p.name)}’s timeline</span><span class="whocar" aria-hidden="true">▾</span></summary><ol>${rows.map(r => { const yr = r.y !== last ? r.y : ''; last = r.y;
     return `<li${r.born || r.now ? ' class="tl-end"' : ''}><span class="tl-y serif">${yr}</span><span class="tl-dot" aria-hidden="true"></span>${r.go ? `<button class="tl-t" data-go="${r.go}">` : '<span class="tl-t">'}<span>${esc(r.t)}</span>${r.d ? `<span class="small muted">${esc(r.d)}</span>` : ''}${r.go ? '</button>' : '</span>'}</li>`; }).join('')}</ol></details>`;
@@ -1983,7 +1996,7 @@ async function renderPerson(id) {
   $app.innerHTML = `<main class="screen">
     ${header('', { back: 'People', extra: '<button class="link" id="edit">Edit</button>' })}
     <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" id="pavatar" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;overflow:hidden;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
-      <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, a !== null && a >= 0 ? 'age ' + a : '', p.birthday ? 'born ' + fmtShort(p.birthday) : ''].filter(Boolean).map(esc).join(' · ')}</span></span></div>
+      <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, ageText(p), bornText(p)].filter(Boolean).map(esc).join(' · ')}</span></span></div>
     <div class="row" style="margin:18px 0 6px"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button></div>
     ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
       ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
