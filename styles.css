@@ -354,7 +354,7 @@ body[data-kids] .screen.full{padding-bottom:96px}
 .kcam>span{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);width:100%;height:100%;justify-content:center}
 .kcam img{width:100%;height:100%;object-fit:contain}
 .nudge{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--linen);background:var(--white);border-radius:16px;padding:12px 14px;margin:0 0 8px;min-height:60px;color:var(--ink);font-size:15px}
-.nudge .nd{flex:none;min-width:64px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.nudge .nd{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-bottom:2px}
 .drow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--linen)}
 .dmain{flex:1;display:flex;align-items:center;gap:12px;border:0;background:none;text-align:left;padding:10px 0;min-height:60px;color:var(--ink);font-size:15px;min-width:0}
 .dday{flex:none;width:46px;height:50px;border-radius:12px;background:var(--note);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
@@ -685,3 +685,10 @@ input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
 .al-pad button[data-del]{border:0;background:none;font-size:22px}
 .al-sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center}
 .al-card{background:var(--rice);border-radius:20px 20px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));width:100%;max-width:560px;text-align:left}
+/* People list grouped by family side */
+.pgrp{margin-bottom:10px}
+.pgrp>summary{list-style:none;display:flex;align-items:baseline;gap:10px;padding:10px 2px;cursor:pointer;border-bottom:1px solid var(--linen);margin-bottom:8px}
+.pgrp>summary::-webkit-details-marker{display:none}
+.pgrp>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);align-self:center;transition:transform .2s}
+.pgrp[open]>summary::after{transform:rotate(-135deg)}
+.pgt{font-family:var(--caps);text-transform:uppercase;letter-spacing:.2em;font-size:12.5px;color:var(--ink)}

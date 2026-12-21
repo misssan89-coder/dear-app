@@ -232,6 +232,8 @@ function pageDate(b, e) {
   return `<p class="pdate">${s}</p>`;
 }
 const HEAD_OPTS = [['classic', 'Classic'], ['times', 'Times'], ['dear', 'dear; italic']];
+// One quiet line on the book page saying how the book looks; the settings themselves live in Preview.
+const bookLookLine = (b) => [(HEAD_OPTS.find(o => o[0] === (b.headFont || 'classic')) || [, 'Classic'])[1] + ' headings', (PAPER_OPTS.find(o => o[0] === (b.paper || 'plain')) || [, 'Plain'])[1] + ' paper'].join(' · ');
 const bookFontClass = (b) => `bookfont hf-${b.headFont || 'classic'} paper-${b.paper || 'plain'}`;
 // The paper a book is printed on. Plain: white, photos as they are. Heritage: warm parchment, photos in cream mounts laid out like an old album,
 // people in an oval portrait. Modern: a white album with photos as instant prints, slightly tilted.
