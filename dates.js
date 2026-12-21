@@ -75,7 +75,7 @@ function renderDates() {
 function dateSheet(d) {
   let kind = d ? d.kind : 'anniversary', pid = d ? d.personId || '' : '';
   sheet(`<h2>${H(d ? 'Edit date' : 'A date to remember')}</h2>
-    <label class="field"><span>What is it?</span><input id="dt" maxlength="80" value="${esc(d ? d.title : '')}" placeholder="e.g. The day we met, Freddie’s first steps"></label>
+    <label class="field"><span>What is it?</span><input id="dt" maxlength="80" value="${esc(d ? d.title : '')}" placeholder="e.g. The day we met, Leo’s first steps"></label>
     <label class="field"><span>Date</span><input id="dd" type="date" value="${esc(d ? d.date : '')}"></label>
     <div class="chips" id="dk">${DATE_KINDS.map(([k, l]) => `<button class="chip" data-k="${k}" aria-pressed="${k === kind}">${l}</button>`).join('')}</div>
     <label class="row" style="min-height:44px;gap:10px;margin-top:8px"><input type="checkbox" id="dy" ${!d || d.yearly ? 'checked' : ''} style="flex:none;width:22px;height:22px"><span>Remind me every year</span></label>

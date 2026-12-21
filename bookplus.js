@@ -267,7 +267,7 @@ function titlePageSheet(b, after) {
     <div class="row" style="gap:12px;align-items:center"><div id="tcp" class="tcoverbox"></div><span style="flex:1"><label style="display:contents"><input type="file" accept="image/*" id="tcfile" class="sr"><button type="button" class="btn ghost" onclick="this.previousElementSibling.click()" style="min-height:40px">Choose a cover photo</button></label><button class="link small" id="tcrm" hidden style="display:block;margin-top:6px;color:#8A3B2E">Remove photo</button></span></div>
     <label class="field" style="margin-top:14px"><span>Subtitle (optional)</span><input id="tsub" value="${esc(b.subtitle || '')}" placeholder="e.g. A life in small moments"></label>
     <label class="field"><span>Author</span><input id="tby" value="${esc(b.author ?? '')}" placeholder="${esc(S.name || 'Your name')}"></label>
-    <label class="field"><span>Dedication (optional, its own page)</span><textarea id="tded" rows="3" placeholder="e.g. For Theodore, Alexander and Freddie, so you know where you came from.">${esc(b.dedication || '')}</textarea></label>
+    <label class="field"><span>Dedication (optional, its own page)</span><textarea id="tded" rows="3" placeholder="e.g. For Mia and Leo, so you know where you came from.">${esc(b.dedication || '')}</textarea></label>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`, async (el, close) => {
     const box = el.querySelector('#tcp'), rm = el.querySelector('#tcrm');
     const draw = async () => { const u = await bookCoverPhoto(b); box.innerHTML = u ? `<img src="${u}" alt="Cover photo">` : '<span class="small muted">No photo</span>'; rm.hidden = !u; };

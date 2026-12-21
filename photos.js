@@ -33,7 +33,7 @@ async function drawPhotos() {
   const picking = !!albumPick;
   body.innerHTML = `<div class="row" style="margin-top:12px"><span class="small muted">${picking ? `${albumPick.size} chosen` : `${items.length} photo${items.length === 1 ? '' : 's'}`}</span>
       <span class="row" style="flex:none;gap:4px">${picking ? `<button class="link small" id="pall" style="font-size:14px">All</button><button class="link small" id="pdone" style="font-size:14px">Cancel</button>` : `<button class="link small" id="psel" style="font-size:14px">Select</button>`}</span></div>
-    <div class="media album${picking ? ' picking' : ''}" style="margin-top:8px">${items.map(m => `<button class="ph" data-ph="${m.id}" aria-label="Photo from ${fmtShort(byEntry.get(m.entryId).date)}" ${picking ? `aria-pressed="${albumPick.has(m.id)}"` : ''}><img data-media="${m.id}" alt=""></button>`).join('')}</div>
+    <div class="media album${picking ? ' picking' : ''}" style="margin-top:8px">${items.map(m => `<button class="ph" data-ph="${m.id}" aria-label="Photo from ${entryDateShort(byEntry.get(m.entryId))}" ${picking ? `aria-pressed="${albumPick.has(m.id)}"` : ''}><img data-media="${m.id}" alt=""></button>`).join('')}</div>
     ${picking ? `<div class="actionbar"><button class="btn danger block" id="pdel" ${albumPick.size ? '' : 'disabled'}>${albumPick.size ? `Delete ${albumPick.size} photo${albumPick.size === 1 ? '' : 's'}` : 'Tap photos to choose them'}</button></div>` : ''}`;
   hydrateThumbs(body);
   const q = (s) => body.querySelector(s);
@@ -66,7 +66,7 @@ function photoViewer(items, index, opts = {}) {
     const e = S.entries.find(x => x.id === m.entryId);
     bg.innerHTML = `<div class="vtop"><button class="iconbtn" data-close aria-label="Close" style="color:#fff;font-size:26px">×</button><span class="small">${index + 1} of ${items.length}</span><span style="width:44px"></span></div>
       <div class="vimg"><img alt="Photo" id="vimg">${items.length > 1 ? `<button class="vnav" data-step="-1" aria-label="Previous photo">‹</button><button class="vnav r" data-step="1" aria-label="Next photo">›</button>` : ''}</div>
-      <div class="vbot">${e ? `<span class="small" style="opacity:.8">${fmtLong(e.date)}</span>${e.title ? `<span class="serif" style="font-size:19px;display:block">${esc(e.title)}</span>` : ''}` : ''}
+      <div class="vbot">${e ? `<span class="small" style="opacity:.8">${entryDateLong(e)}</span>${e.title ? `<span class="serif" style="font-size:19px;display:block">${esc(e.title)}</span>` : ''}` : ''}
         <div class="row" style="margin-top:12px">${opts.open && e ? `<button class="btn ghost" data-open style="color:#fff;border-color:rgba(255,255,255,.5)">Open memory</button>` : ''}<button class="btn" data-del style="background:#8A3B2E;border-color:#8A3B2E;color:#fff">Delete photo</button></div></div>`;
     bg.querySelector('#vimg').src = await mediaUrl(m);
   };
