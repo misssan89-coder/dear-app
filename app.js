@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -108,8 +108,8 @@ const promptSet = (q) => (PROMPT_SETS.find(([, qs]) => qs.includes(q)) || PROMPT
 // For a memory from long ago: a month, a season, a year, or "around" a year, instead of an exact day.
 function approxSheet(e, after) {
   const y0 = +e.date.slice(0, 4), cur = e.approx || 'day';
-  const kinds = [['day', 'The exact day'], ['month', 'A month'], ['season', 'A season'], ['year', 'A year'], ['around', 'Around a year']];
-  sheet(`<h2 style="margin:0 0 4px">${H('When was it?')}</h2><p class="muted small" style="margin:0 0 12px">For memories from long ago. Books and your journal show it the way you choose, like “Summer 1995” or “Around 1980”.</p>
+  const kinds = [['day', 'The exact day'], ['month', 'A month'], ['season', 'A season'], ['year', 'A year'], ['around', 'Around a year'], ['between', 'Between two years']];
+  sheet(`<h2 style="margin:0 0 4px">${H('When was it?')}</h2><p class="muted small" style="margin:0 0 12px">For memories from long ago. Books and your journal show it the way you choose, like “Summer 1995”, “Around 1980” or “Between 1985 and 1990”.</p>
     <div class="chips" id="apk">${kinds.map(([k, t]) => `<button class="chip" data-k="${k}" aria-pressed="${cur === k}">${t}</button>`).join('')}</div>
     <div id="apf" style="margin-top:14px"></div>
     <button class="btn block" id="apok" style="margin-top:16px">Done</button>`, (el, close) => {
@@ -120,6 +120,7 @@ function approxSheet(e, after) {
       el.querySelector('#apf').innerHTML = kind === 'day' ? `<input type="date" id="apd" value="${e.date}" max="${today()}" class="search" style="margin:0">`
         : kind === 'month' ? `<input type="month" id="apm" value="${e.date.slice(0, 7)}" max="${today().slice(0, 7)}" class="search" style="margin:0">`
         : kind === 'season' ? `<div class="row" style="gap:8px"><select id="aps" class="search" style="margin:0">${APPROX_SEASONS.map(([s, mm]) => `<option value="${mm}" ${mm === m ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select>${yearSel('apy')}</div>`
+        : kind === 'between' ? `<div class="row" style="gap:8px;align-items:center">${yearSel('apy')}<span class="muted">and</span><input id="apy2" type="number" inputmode="numeric" min="1850" max="${new Date().getFullYear()}" value="${e.approxTo || Math.min(new Date().getFullYear(), y0 + 5)}" class="search" style="margin:0;max-width:140px"></div>`
         : yearSel('apy');
     };
     fields();
@@ -127,7 +128,14 @@ function approxSheet(e, after) {
     el.querySelector('#apok').onclick = () => {
       const v = (id) => (el.querySelector('#' + id) || {}).value;
       const y = String(Math.min(new Date().getFullYear(), Math.max(1850, +v('apy') || y0)));
+      delete e.approxTo;
       if (kind === 'day') { if (v('apd')) e.date = v('apd'); delete e.approx; }
+      else if (kind === 'between') {
+        // Kept under the earlier year so it sorts there; approxTo holds the later one.
+        const y2 = Math.min(new Date().getFullYear(), Math.max(1850, +v('apy2') || +y));
+        const [a, b] = +y <= y2 ? [+y, y2] : [y2, +y];
+        e.date = `${a}-01-01`; e.approx = a === b ? 'year' : 'between'; if (a !== b) e.approxTo = String(b);
+      }
       else if (kind === 'month') { if (v('apm')) e.date = v('apm') + '-01'; e.approx = 'month'; }
       else if (kind === 'season') { e.date = `${y}-${v('aps') || '06'}-01`; e.approx = 'season'; }
       else { e.date = `${y}-07-01`; e.approx = kind; }
@@ -161,7 +169,7 @@ const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new
 const today = () => ymd(new Date());
 const fmtLong = (s) => parseYmd(s).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const fmtShort = (s) => parseYmd(s).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
-// Approximate dates, for memories from long ago: e.approx = 'month' | 'season' | 'year' | 'around'. e.date still holds a real date so everything sorts;
+// Approximate dates, for memories from long ago: e.approx = 'month' | 'season' | 'year' | 'around' | 'between' (later year in e.approxTo). e.date still holds a real date so everything sorts;
 // these show the words instead. Seasons are the UK's: spring from March, summer June, autumn September, winter December.
 const APPROX_SEASONS = [['spring', '03'], ['summer', '06'], ['autumn', '09'], ['winter', '12']];
 function approxText(e, long) {
@@ -169,7 +177,8 @@ function approxText(e, long) {
   const y = e.date.slice(0, 4), m = e.date.slice(5, 7);
   if (e.approx === 'year') return y;
   if (e.approx === 'around') return 'Around ' + y;
-  if (e.approx === 'month') return parseYmd(e.date).toLocaleDateString('en-GB', { month: long ? 'long' : 'short', year: 'numeric' });
+  if (e.approx === 'between') return long ? `Between ${y} and ${e.approxTo || y}` : `${y}–${e.approxTo || y}`;
+  if (e.approx === 'month') return parseYmd(e.date).toLocaleDateString(LOCALE, { month: long ? 'long' : 'short', year: 'numeric' });
   if (e.approx === 'season') { const s = APPROX_SEASONS.find(([, mm]) => mm === m); const w = s ? s[0] : 'summer'; return (long ? w[0].toUpperCase() + w.slice(1) : w[0].toUpperCase() + w.slice(1)) + ' ' + y; }
   return null;
 }
@@ -455,7 +464,7 @@ function renderWelcome(step) {
       <h1 style="margin:16px 0 8px">${H('Who would you like to write to?')}</h1>
       <p class="muted">Each person gets their own book. You can add more people, and their birthdays, later in People.</p>
       <div id="names"></div>
-      <div class="row" style="margin-top:8px"><input class="search" id="pname" placeholder="A name, e.g. Theodore" autocomplete="off" style="margin:0"><button class="btn ghost" id="addp" style="flex:none">Add</button></div>
+      <div class="row" style="margin-top:8px"><input class="search" id="pname" placeholder="A name, e.g. Mia" autocomplete="off" style="margin:0"><button class="btn ghost" id="addp" style="flex:none">Add</button></div>
       <p class="lbl">Also make these books</p>
       <div class="chips" id="extras">
         ${['me', 'us', 'our roots', 'future me'].map(n => `<button class="chip" aria-pressed="${n === 'me' ? 'true' : 'false'}" data-n="${n}"><span class="wm" style="font-size:11px">dear;</span> <span class="serif">${n}</span></button>`).join('')}
@@ -570,7 +579,7 @@ function renderHome() {
     ${onThisDay.length ? `<button class="quiet" data-go="#/write/${onThisDay[0].id}"><span class="small muted">On this day, ${onThisDay[0].date.slice(0, 4)}</span><span class="serif">${esc(onThisDay[0].title || unfmt(onThisDay[0].body || '').trim().split('\n')[0].slice(0, 80) || 'A memory')}</span></button>`
       : `<button class="quiet" data-go="#/write/new?prompt=${encodeURIComponent(prompt)}"><span class="small muted">Today’s question</span><span class="serif">${esc(prompt)}</span></button>`}
     ${homeExtra(bdays)}
-    ${needsInstall ? `<div class="note" id="installnote" style="margin-top:14px"><b>Add dear; to your Home Screen</b> so your memories are kept safe. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
+    ${needsInstall ? `<div class="note" id="installnote" style="margin-top:14px"><b>Add dear; to your Home Screen</b> so the browser can’t clear your memories. They are kept only on this phone, so save a copy now and then. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     <p class="lbl" style="display:flex;align-items:center">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0;margin-left:4px">· swipe left to hide</span><button class="link small" id="tidyl" style="margin-left:auto;text-transform:none;letter-spacing:0;min-height:32px">Edit</button>' : ''}</p>
     <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="tidybtn" data-hide="${e.id}" aria-label="Hide from Lately">Hide</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
@@ -653,7 +662,7 @@ function drawEntries() {
   const count = () => { if (!pick) return; body.querySelector('#pickn').textContent = `${pick.size} chosen`; const b = body.querySelector('#pkgo'); b.disabled = !pick.size; b.textContent = pick.size ? `Put ${pick.size} in a book` : 'Tick memories, then put them in a book'; };
   const draw = () => {
     const q = calState.q.trim().toLowerCase();
-    const list = q ? S.entries.filter(e => [e.title, e.body, fmtLong(e.date), ...(e.bookIds || []).map(id => bookById(id)?.name), ...(e.peopleIds || []).map(id => personById(id)?.name)].join(' ').toLowerCase().includes(q)) : S.entries;
+    const list = q ? S.entries.filter(e => [e.title, e.body, entryDateLong(e), ...(e.bookIds || []).map(id => bookById(id)?.name), ...(e.peopleIds || []).map(id => personById(id)?.name)].join(' ').toLowerCase().includes(q)) : S.entries;
     if (!list.length) { body.querySelector('#list').innerHTML = `<div class="empty">${beaver('rest')}<span class="serif">${q ? 'Nothing found.' : 'Nothing here yet.'}</span>${q ? 'Try another word.' : 'Tap + to write your first memory.'}</div>`; return; }
     let html = '', cur = '';
     for (const e of list) {
@@ -1035,7 +1044,7 @@ async function bindArt(box, list, redraw) {
     const t = ev.target.closest('[data-art]'); if (!t) return;
     const it = list.find(x => x.m.id === t.dataset.art); if (!it) return;
     const who = personById(it.e.author);
-    sheet(`<img class="kartbig" alt="" src="${await mediaUrl(it.m)}"><p class="small muted" style="margin:8px 0 4px">${esc(who ? who.name : '')} · ${fmtShort(it.e.date)}${it.e.prompt && it.e.prompt !== it.e.title ? ' · ' + esc(it.e.prompt) : ''}</p>
+    sheet(`<img class="kartbig" alt="" src="${await mediaUrl(it.m)}"><p class="small muted" style="margin:8px 0 4px">${esc(who ? who.name : '')} · ${entryDateShort(it.e)}${it.e.prompt && it.e.prompt !== it.e.title ? ' · ' + esc(it.e.prompt) : ''}</p>
       <label class="lbl" for="artname">What is it called?</label><input class="search" id="artname" maxlength="80" value="${esc(it.e.title || '')}">
       <div class="row" style="margin-top:12px"><button class="btn ghost" data-x>Close</button><button class="btn" data-ok>Save name</button></div>`, (el, close) => {
       el.querySelector('[data-x]').onclick = close;
@@ -1159,7 +1168,7 @@ async function renderKids(arg) {
     const ids = new Set(S.entries.map(e => e.id));
     const recs = (await DB.all('media')).filter(m => m.kind === 'voice' && m.speakerId === p.id && ids.has(m.entryId)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 6);
     const box = $app.querySelector('#krecs'); if (!box) return;
-    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${fmtShort(e.date)}${isBroken(m) ? ' · <b class="vbad">Can’t play</b>' : ''}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
+    box.innerHTML = recs.length ? `<p class="lbl">${esc(p.name)}’s voice · ${recs.length}</p>${recs.map(m => { const e = S.entries.find(x => x.id === m.entryId); return `<div class="vrow" data-v="${m.id}"><button class="vplay" data-kplay="${m.id}" aria-label="Play">${playIcon(false)}</button><span style="flex:1;min-width:0"><span class="t">${esc(e.title || 'Voice note')}</span><span class="d">${entryDateShort(e)}${isBroken(m) ? ' · <b class="vbad">Can’t play</b>' : ''}</span><span class="vbar"><i></i></span></span></div>`; }).join('')}` : '';
     const byId = new Map(recs.map(m => [m.id, m]));
     VP.onchange = () => box.querySelectorAll('.vrow').forEach(r => { const d = r.querySelector('.d'); if (VP.broken.has(r.dataset.v) && !d.querySelector('.vbad')) d.insertAdjacentHTML('beforeend', ' · <b class="vbad">Can’t play</b>'); const on = VP.id === r.dataset.v, playing = on && VP.audio && !VP.audio.paused; r.querySelector('.vplay').innerHTML = playIcon(playing); r.querySelector('.vbar i').style.width = on && VP.audio && isFinite(VP.audio.duration) && VP.audio.duration ? (VP.audio.currentTime / VP.audio.duration * 100) + '%' : '0'; });
     box.onclick = (e) => { const b = e.target.closest('[data-kplay]'); if (b) vpPlay(byId.get(b.dataset.kplay)); };
@@ -1708,7 +1717,7 @@ async function removeBook(book) {
 }
 function bookSheet(book, preset) {
   sheet(`<h2>${H(book ? 'Edit book' : 'A new book')}</h2>
-    <label class="field"><span>dear; …</span><input id="bn" value="${esc(book ? book.name : '')}" placeholder="e.g. Freddie, us, our roots"></label>
+    <label class="field"><span>dear; …</span><input id="bn" value="${esc(book ? book.name : '')}" placeholder="e.g. Leo, us, our roots"></label>
     <p class="small muted" style="margin:0 0 6px">Cover</p>
     <div id="cc">${[['Light', COVER_COLOURS.slice(0, 5)], ['Dark', COVER_COLOURS.slice(5)]].map(([t, cs]) => `<p class="small muted" style="margin:6px 0 4px">${t}</p><div class="chips">${cs.map(c => `<button class="chip" data-c="${c}" aria-label="${t} cover colour" aria-pressed="${(book ? book.color : COVER_COLOURS[0]) === c}" style="width:44px;padding:0;background:${c}"></button>`).join('')}</div>`).join('')}</div>
     <p class="small muted" style="margin:16px 0 6px">Chapters (optional)${book && book.chapterLinks && Object.keys(book.chapterLinks).length ? ' · chapters named after a person fill themselves' : ''}</p>

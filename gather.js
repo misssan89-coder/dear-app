@@ -89,7 +89,7 @@ function memoriesPickerSheet(book) {
     <div class="row" style="margin-top:8px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok disabled>Add</button></div>`,
   (el, close) => {
     const getCh = bindChapterField(el);
-    const shown = () => S.entries.filter(e => (!who || aboutPerson(e, who)) && (!q || [e.title, e.body, fmtLong(e.date)].join(' ').toLowerCase().includes(q)));
+    const shown = () => S.entries.filter(e => (!who || aboutPerson(e, who)) && (!q || [e.title, e.body, entryDateLong(e)].join(' ').toLowerCase().includes(q)));
     const draw = () => {
       const list = shown();
       el.querySelector('#plist').innerHTML = list.map(e => pickRow(e, chosen.has(e.id) || inBook.has(e.id), inBook.has(e.id) ? 'already in this book' : '')).join('') || '<p class="muted small" style="text-align:center;padding:20px 0">No memories match.</p>';
@@ -118,7 +118,7 @@ function toBookSheet(ids, done) {
   sheet(`<h2>${H(`Put ${ids.length} memor${ids.length === 1 ? 'y' : 'ies'} in a book`)}</h2>
     <p class="small muted" style="margin:6px 0 0">Which book?</p>
     <div class="chips" id="tb" style="margin-top:8px">${S.books.map(b => `<button class="chip" data-b="${b.id}" aria-pressed="${b.id === bookId}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`).join('')}<button class="chip" data-b="__new" aria-pressed="${bookId === '__new'}">+ New book</button></div>
-    <label class="field" id="nbw" ${bookId === '__new' ? '' : 'hidden'}><span>dear; …</span><input id="nb" placeholder="e.g. our family, summers, Freddie" autocomplete="off"></label>
+    <label class="field" id="nbw" ${bookId === '__new' ? '' : 'hidden'}><span>dear; …</span><input id="nb" placeholder="e.g. our family, summers, Mia" autocomplete="off"></label>
     <div id="chw"></div>
     <div class="row" style="margin-top:8px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Put them in</button></div>`,
   (el, close) => {
