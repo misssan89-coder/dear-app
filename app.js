@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.7.3';
+const VERSION = '0.7.4';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1395,6 +1395,7 @@ async function renderWriter(arg) {
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
       <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
+      ${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button type="button" id="speakbtn" aria-pressed="false">${icon('mic', 18)} Speak to write</button>` : ''}
       <button type="button" id="fmtb" aria-label="Bold" title="Bold"><b style="font-size:16px">B</b></button><button type="button" id="fmti" aria-label="Italic" title="Italic"><i class="serif" style="font-size:18px">I</i></button>
       ${S.teen ? `<button type="button" id="doodlebtn">✏︎ Doodle</button><button type="button" id="pagebtn">📒 ${e.page ? 'Edit page' : 'Scrapbook page'}</button>` : ''}
     </div>
@@ -1476,6 +1477,38 @@ async function renderWriter(arg) {
   flow.addEventListener('select', (ev) => { const t = ev.target.closest && ev.target.closest('.body-in'); if (t && writer) writer.lastSel = { t, s: t.selectionStart, e: t.selectionEnd }; }, true);
   flow.addEventListener('keyup', (ev) => { const t = ev.target.closest('.body-in'); if (t && writer) writer.lastSel = { t, s: t.selectionStart, e: t.selectionEnd }; });
   flow.addEventListener('pointerup', (ev) => { const t = ev.target.closest('.body-in'); if (t && writer) setTimeout(() => { if (writer) writer.lastSel = { t, s: t.selectionStart, e: t.selectionEnd }; }, 0); });
+  // Speak to write: what you say is typed into the writing where the cursor is (or at the end). Done on the phone by the browser's own speech service.
+  const sp = q('#speakbtn');
+  if (sp) {
+    let rec = null;
+    const stop = () => { if (rec) { try { rec.stop(); } catch (_) {} } rec = null; sp.setAttribute('aria-pressed', 'false'); sp.innerHTML = `${icon('mic', 18)} Speak to write`; };
+    sp.addEventListener('pointerdown', (ev) => ev.preventDefault());
+    sp.onclick = () => {
+      if (rec) { stop(); return; }
+      const a = document.activeElement;
+      const t = a && a.matches && a.matches('#flow .body-in') ? a : (writer.lastSel && writer.lastSel.t && document.contains(writer.lastSel.t) ? writer.lastSel.t : [...flow.querySelectorAll('.body-in')].pop());
+      if (!t) return;
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      rec = new SR(); rec.lang = navigator.language || 'en-GB'; rec.continuous = true; rec.interimResults = false;
+      let at = a === t ? t.selectionEnd : (writer.lastSel && writer.lastSel.t === t ? writer.lastSel.e : t.value.length);
+      rec.onresult = (ev) => {
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          if (!ev.results[i].isFinal) continue;
+          let words = ev.results[i][0].transcript.trim(); if (!words) continue;
+          const before = t.value.slice(0, at);
+          if (!before.trim() || /[.!?]\s*$/.test(before)) words = words[0].toUpperCase() + words.slice(1);
+          const pad = before && !/\s$/.test(before) ? ' ' : '';
+          t.value = before + pad + words + t.value.slice(at); at += pad.length + words.length;
+          t.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+      rec.onerror = (ev) => { const e0 = ev.error; stop(); if (e0 === 'no-speech' || e0 === 'aborted') return; toast(e0 === 'not-allowed' || e0 === 'service-not-allowed' ? 'Speaking isn’t allowed here. Tap the mic on your keyboard instead.' : 'Couldn’t hear that. Try again, or use the mic on your keyboard.'); };
+      rec.onend = () => { if (rec) stop(); };
+      try { rec.start(); sp.setAttribute('aria-pressed', 'true'); sp.innerHTML = `${icon('mic', 18)} Listening… tap to stop`; }
+      catch (_) { stop(); toast('Speaking isn’t available here. Tap the mic on your keyboard instead.'); }
+    };
+    window.addEventListener('hashchange', stop, { once: true });
+  }
   for (const [id, mark] of [['#fmtb', '**'], ['#fmti', '*']]) { const b = q(id); if (!b) continue; b.addEventListener('pointerdown', (ev) => ev.preventDefault()); b.onclick = () => wrapSel(mark); }
   writer.placeNew = (id) => {
     const a = document.activeElement, c = a && a.matches && a.matches('#flow .body-in') ? readCaret(a) : writer.caret;
@@ -2299,7 +2332,9 @@ async function renderSettings(arg) {
   const mb = (n) => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
   $app.innerHTML = `<main class="screen">
     ${header('Settings & privacy', { back: 'Back', noGear: true })}
-    <p class="lbl">You</p>
+    <label class="sr" for="setq">Search settings</label><input id="setq" class="search" type="search" placeholder="Search settings, like backup or passcode" autocomplete="off">
+    <p class="small muted" id="setnone" hidden>Nothing matches. Try another word.</p>
+    <p class="lbl" id="youlbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label><label class="field" style="margin:12px 0 0"><span>Your place among your brothers and sisters (1 = eldest)</span><input id="myord" type="number" inputmode="numeric" min="1" max="30" value="${esc(S.myBirthOrder ? String(S.myBirthOrder) : '')}" placeholder="Puts you in order on the family tree"></label></div>
     <details class="setsec"${arg === 'export' ? ' open' : ''}><summary><span>Backup and storage<br><span class="small muted">${S.lastExport ? 'Last exported ' + fmtShort(S.lastExport.slice(0, 10)) : 'Never exported yet'} · export, restore, Recently deleted</span></span></summary>
     ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
@@ -2369,6 +2404,15 @@ async function renderSettings(arg) {
     </details>
     <div class="signoff"><span class="serif">P.S. I love you.</span></div>
   </main>`;
+  // Search: show only the sections that mention the words, opened; clear it to put everything back.
+  { const box = $app.querySelector('#setq'), secs = [...$app.querySelectorAll('details.setsec')], you = [$app.querySelector('#youlbl'), $app.querySelector('#youlbl').nextElementSibling];
+    box.oninput = () => {
+      const v = box.value.trim().toLowerCase(); let n = 0;
+      for (const d of secs) { const hit = !v || d.textContent.toLowerCase().includes(v); d.hidden = !hit; if (v && hit) { d.open = true; n++; } else if (!v) d.open = false; }
+      const youHit = !v || you[1].textContent.toLowerCase().includes(v) || 'name birthday you'.includes(v); you.forEach(x => x.hidden = !youHit); if (v && youHit) n++;
+      $app.querySelector('#setnone').hidden = !v || n > 0;
+    };
+  }
   const q = (s) => $app.querySelector(s);
   q('#keepor').onchange = async (ev) => { S.keepOriginals = ev.target.checked; await DB.setMeta('keepOriginals', S.keepOriginals); renderSettings(); };
   if (arg === 'export') { const x = q('#export'); x.scrollIntoView({ block: 'center' }); x.classList.add('glow'); }

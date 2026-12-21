@@ -700,3 +700,4 @@ input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
 .jsearch{gap:12px;align-items:center}
 .jsearch .search{flex:1;margin:12px 0}
 .jsearch .link{flex:none;font-size:14px;min-height:40px}
+#speakbtn[aria-pressed="true"]{background:var(--ink);color:var(--rice,#F8F6F1);border-color:var(--ink)}
