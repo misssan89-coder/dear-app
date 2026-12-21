@@ -204,7 +204,7 @@ function booksHelpSheet() {
 
 function bookIdeas() {
   return `<p class="lbl">Ideas for your books <button class="link small" data-help style="font-size:12px;min-height:28px;text-transform:none;letter-spacing:0;margin-left:6px">How books work</button></p>
-    <div class="ideas">
+    <div class="ideas" id="nbideas">${typeof newBookIdeas === 'function' ? newBookIdeas().map((x, i) => `<button class="idea" data-nb="${i}"><span class="serif">${esc(x.t)}</span><span>${esc(x.s)}</span></button>`).join('') : ''}
       <button class="idea" data-idea="family"><span class="serif">Our family</span><span>Everyone in People gets their own chapter</span></button>
       <button class="idea" data-idea="gather"><span class="serif">Gather what you’ve written</span><span>Tick memories in your journal and put them in a book</span></button>
       <button class="idea" data-idea="life"><span class="serif">My life story</span><span>A book with ten ready-made chapters</span></button>

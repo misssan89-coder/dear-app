@@ -333,14 +333,26 @@ async function renderPreview(id, read) {
   const entryPage = async (e, first) => {
     return `${pageDate(b, e)}${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${await placedHTML(e, await DB.mediaFor(e.id), 'pv-body', 'pv-imgs', first)}<button class="link small pv-edit" data-go="#/write/${e.id}">Edit this memory</button>`;
   };
+  // Read mode on a phone: short memories share a page instead of each leaving a mostly white one.
+  let buf = [], bufLen = 0;
+  const flush = () => { if (buf.length) pages.push(buf.join('<div class="pv-sep" aria-hidden="true">·</div>')); buf = []; bufLen = 0; };
+  const addEntry = async (e, first) => {
+    const html = await entryPage(e, first), len = (e.body || '').length + (e.title || '').length;
+    if (!read || (await DB.mediaFor(e.id)).length || len > 700) { flush(); pages.push(html); return; }
+    if (first || bufLen + len > 900) flush();
+    buf.push(html); bufLen += len + 120;
+  };
   for (const c of shown) {
+    flush();
     const chP = c.personId && personById(c.personId), oval = portraitCls(b) && chP ? await personOval(chP, portraitCls(b, 'pv-')) : '';
     pages.push(`<div class="pv-chap">${oval}<span class="small muted">Chapter</span><span class="serif" style="font-size:44px">${c.n}</span><span class="serif" style="font-size:28px">${esc(c.name)}</span></div>`);
     const ab = c.personId && personById(c.personId), ps = personEntryPages(ab, 'pv-body', true); pages.push(...ps); { const pp = await personPhotoPage(ab, 'pv-imgs'); if (pp) pages.push(pp); }
-    for (const [k, e] of c.entries.entries()) pages.push(await entryPage(e, k === 0 && !ps.length));
+    for (const [k, e] of c.entries.entries()) await addEntry(e, k === 0 && !ps.length);
   }
+  flush();
   if (L.rest.length && shown.length) pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">More memories</span></div>`);
-  for (const [k, e] of L.rest.entries()) pages.push(await entryPage(e, k === 0));
+  for (const [k, e] of L.rest.entries()) await addEntry(e, k === 0);
+  flush();
   const lets = bookLetters(b);
   if (lets.length) { pages.push(`<div class="pv-chap"><span class="serif" style="font-size:28px">Letters</span></div>`); for (const l of lets) pages.push(await letterPageHTML(b, l, 'pv-body')); }
   const ending = bookEnding(b); if (ending) pages.push(`<div class="pv-cover pv-end">${ending}</div>`);
