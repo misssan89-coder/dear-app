@@ -106,3 +106,47 @@ async function renderTrash() {
     await DB.clear('trash'); renderTrash();
   });
 }
+
+// Two entries for the same person (added twice): everything that points at the extra one moves to the one you keep,
+// gaps in the kept one are filled from the extra one, and the extra one goes to Recently deleted.
+async function mergePeople(keepId, dupId) {
+  const keep = await DB.get('people', keepId), dup = await DB.get('people', dupId);
+  if (!keep || !dup || keepId === dupId) return;
+  const swap = (arr) => [...new Set((arr || []).map(x => x === dupId ? keepId : x))];
+  for (const k of ['relation', 'birthday', 'birthYear', 'deathYear', 'birthOrder', 'about', 'feel', 'story', 'birth', 'spouseId', 'color']) if (!keep[k] && dup[k]) keep[k] = dup[k];
+  if (dup.isChild) keep.isChild = true;
+  keep.parentIds = swap([...(keep.parentIds || []), ...(dup.parentIds || [])]).filter(x => x !== keepId);
+  keep.exSpouseIds = swap([...(keep.exSpouseIds || []), ...(dup.exSpouseIds || [])]).filter(x => x !== keepId);
+  if (keep.spouseId === dupId || keep.spouseId === keepId) keep.spouseId = null;
+  // A husband or wife is never also a parent (that happens when a couple was added twice as their own parents).
+  const notPartner = (o) => { o.parentIds = (o.parentIds || []).filter(x => x !== o.spouseId && !(o.exSpouseIds || []).includes(x)); };
+  notPartner(keep);
+  await DB.put('people', keep);
+  for (const o of await DB.all('people')) {
+    if (o.id === keepId || o.id === dupId) continue;
+    const had = JSON.stringify([o.parentIds, o.spouseId, o.exSpouseIds]);
+    o.parentIds = swap(o.parentIds).filter(x => x !== o.id);
+    if (o.spouseId === dupId) o.spouseId = keepId;
+    if (o.exSpouseIds) o.exSpouseIds = swap(o.exSpouseIds);
+    notPartner(o);
+    // Someone whose parent was the extra entry AND one of the kept person's parents isn't their child: that was the mix-up.
+    if (JSON.stringify([o.parentIds, o.spouseId, o.exSpouseIds]) !== had) await DB.put('people', o);
+  }
+  for (const e of await DB.all('entries')) {
+    let ch = false;
+    if ((e.peopleIds || []).includes(dupId)) { e.peopleIds = swap(e.peopleIds); ch = true; }
+    if (e.speakerId === dupId) { e.speakerId = keepId; ch = true; }
+    if (ch) await DB.put('entries', e);
+  }
+  for (const b of await DB.all('books')) if (b.personId === dupId) { b.personId = keepId; await DB.put('books', b); }
+  for (const m of await DB.all('media')) {
+    let ch = false;
+    if (m.entryId === personFileKey(dupId)) { m.entryId = personFileKey(keepId); ch = true; }
+    if (m.speakerId === dupId) { m.speakerId = keepId; ch = true; }
+    if (ch) await DB.put('media', m);
+  }
+  const dates = await DB.getMeta('dates', []); if (dates.some(d => d.personId === dupId)) await DB.setMeta('dates', dates.map(d => d.personId === dupId ? { ...d, personId: keepId } : d));
+  const kq = await DB.getMeta('kidQs', []); if (kq.some(k => k.for === dupId)) await DB.setMeta('kidQs', kq.map(k => k.for === dupId ? { ...k, for: keepId } : k));
+  await load(); // trashPerson looks at S for links; there are none left now
+  await trashPerson(await DB.get('people', dupId));
+}

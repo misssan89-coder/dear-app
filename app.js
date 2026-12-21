@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.7.2';
+const VERSION = '0.7.3';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -1930,6 +1930,7 @@ function personSheet(p) {
     <p class="small muted" style="margin:6px 0 0">For anyone married more than once. They show on the other side with a faint line, and each child stays with their own mum and dad.</p>
     ${p ? '' : '<div id="pbookwrap"><label class="row" style="min-height:44px;gap:10px"><input type="checkbox" id="pbook" checked style="flex:none;width:22px;height:22px"><span>Give them a childhood book</span></label><p class="small muted" style="margin:0">For Kids mode, and to hand over to them one day.</p></div>'}
     <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>
+    ${p && S.people.length > 1 ? '<button class="link" data-same style="margin-top:12px;display:block">Added twice? Join with someone else</button>' : ''}
     ${p ? '<button class="link" data-del style="margin-top:12px;color:#8A3B2E">Remove this person</button>' : ''}`,
   (el, close) => {
     const rel = el.querySelector('#pr'), ch = el.querySelector('#pchild');
@@ -1975,12 +1976,31 @@ function personSheet(p) {
       if (p) { const pb = S.books.find(b => b.personId === p.id); if (pb && pb.name !== name) { pb.name = name; await DB.put('books', pb); } }
       close(); await load(); route();
     };
+    const sm = el.querySelector('[data-same]');
+    sm && (sm.onclick = () => { close(); sameSheet(p); });
     const d = el.querySelector('[data-del]');
     d && (d.onclick = async () => {
       close();
       if (!(await confirmSheet(`Remove ${p.name}?`, 'They’re removed from People. Memories and their book stay. You can put them back from Recently deleted in Settings for 30 days.', 'Remove', true))) return;
       await trashPerson(p); await load(); toast('Moved to Recently deleted'); go('#/people');
     });
+  });
+}
+// The same person added twice: pick the other entry, and this one is joined into it.
+function sameSheet(p) {
+  const others = S.people.filter(o => o.id !== p.id);
+  sheet(`<h2>${H('Join two people')}</h2>
+    <p class="small muted" style="margin:4px 0 12px">If ${esc(p.name)} was added twice, choose the other one. Everything about ${esc(p.name)} (family links, memories, photos, voice notes, dates) moves across, and ${esc(p.name)} goes to Recently deleted.</p>
+    <label class="field"><span>${esc(p.name)} is the same person as</span><select id="samep"><option value="">Choose someone</option>${others.map(o => `<option value="${o.id}">${esc(o.name)}${o.relation ? ' · ' + esc(o.relation) : ''}</option>`).join('')}</select></label>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Join them</button></div>`, (el, close) => {
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('[data-ok]').onclick = async () => {
+      const keepId = el.querySelector('#samep').value; if (!keepId) { toast('Choose who they are the same as.'); return; }
+      const keep = personById(keepId); close();
+      if (!(await confirmSheet(`Join ${p.name} into ${keep.name}?`, `You’ll have one ${keep.name}, with everything from both. ${p.name} can be brought back from Recently deleted, but the links will need setting again.`, 'Join them'))) return;
+      try { await mergePeople(keepId, p.id); await load(); toast('Joined'); go('#/person/' + keepId); }
+      catch (err) { toast('Couldn’t join them: ' + (err && err.message || err)); }
+    };
   });
 }
 function passageSheet(p, key) {
