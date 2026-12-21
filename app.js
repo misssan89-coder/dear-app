@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.7.1';
+const VERSION = '0.7.2';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -624,8 +624,8 @@ function renderJournal(arg) {
   const v = calState.view;
   $app.innerHTML = `<main class="screen">
     ${header('Journal')}
-    <div class="chips jmore" style="margin-top:12px"><button class="chip" data-go="#/mood">${icon('heart', 16)} Moods</button><button class="chip" data-go="#/private">${icon('lock', 16)} Private</button>${S.teen ? '' : `<button class="chip" data-go="#/plan/${planYear()}">${icon('cal', 16)} Plan</button><button class="chip" data-go="#/dates">${icon('cal', 16)} Dates</button>`}</div>
-    <div class="seg" role="group" aria-label="View" style="margin-top:12px">
+    <nav class="jlinks" aria-label="More in your journal"><button data-go="#/mood">${icon('heart', 15)} Moods</button><button data-go="#/private">${icon('lock', 15)} Private</button>${S.teen ? '' : `<button data-go="#/plan/${planYear()}">${icon('cal', 15)} Plan</button><button data-go="#/dates">${icon('cal', 15)} Dates</button>`}</nav>
+    <div class="seg" role="group" aria-label="View" style="margin-top:14px">
       <button aria-pressed="${v === 'entries'}" data-go="#/journal/entries">Entries</button>
       <button aria-pressed="${v === 'calendar'}" data-go="#/journal/calendar">Calendar</button>
       <button aria-pressed="${v === 'photos'}" data-go="#/journal/photos">Photos</button>
@@ -638,8 +638,8 @@ function renderJournal(arg) {
 function drawEntries() {
   const body = $app.querySelector('#jbody');
   const pick = calState.pick;
-  body.innerHTML = `<label class="sr" for="q">Search your memories</label><input id="q" class="search" type="search" placeholder="Search memories, names or dates" value="${esc(calState.q)}">
-    ${S.entries.length ? `<div class="row" style="margin:-4px 0 0"><span class="small muted" id="pickn">${pick ? '' : 'Swipe left to delete · Select to put in a book'}</span><span class="row" style="flex:none;gap:4px">${pick ? '<button class="link small" id="pkall" style="font-size:14px">All shown</button><button class="link small" id="pkx" style="font-size:14px">Cancel</button>' : '<button class="link small" id="pk" style="font-size:14px">Select</button>'}</span></div>` : ''}
+  body.innerHTML = `<div class="row jsearch"><label class="sr" for="q">Search your memories</label><input id="q" class="search" type="search" placeholder="Search" value="${esc(calState.q)}">${S.entries.length && !pick ? '<button class="link small" id="pk" aria-label="Select memories to put in a book">Select</button>' : ''}</div>
+    ${pick ? `<div class="row" style="margin:-4px 0 0"><span class="small muted" id="pickn"></span><span class="row" style="flex:none;gap:4px"><button class="link small" id="pkall" style="font-size:14px">All shown</button><button class="link small" id="pkx" style="font-size:14px">Cancel</button></span></div>` : ''}
     <div id="list"></div>
     ${pick ? '<div class="actionbar"><button class="btn block" id="pkgo" disabled>Tick memories, then put them in a book</button></div>' : ''}`;
   let shown = [];
