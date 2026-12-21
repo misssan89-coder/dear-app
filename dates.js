@@ -59,7 +59,7 @@ function renderDates() {
   $app.innerHTML = `<main class="screen">
     ${header('Dates to remember', { back: 'Journal' })}
     <p class="muted" style="margin-top:6px">Birthdays, anniversaries and firsts. ${S.nudgesOn ? 'dear; gives you a gentle nudge on Home when one comes round.' : 'Nudges are off. You can turn them on in Settings.'}</p>
-    <button class="btn block" id="addd" style="margin:12px 0">${icon('plus', 18)} Add a date</button>
+    <div class="row" style="margin:12px 0"><button class="btn" id="addd">${icon('plus', 18)} Add a date</button><button class="btn ghost" id="palerts">Phone alerts</button></div>
     ${S.myBirthday ? '' : '<button class="link small" data-go="#/settings" style="margin:-4px 0 8px">Add your own birthday in Settings</button>'}
     ${list.length ? list.map(({ d, n }) => `<div class="drow"><button class="dmain" ${d.own ? `data-ed="${d.id}"` : d.me ? 'data-go="#/settings"' : `data-go="#/person/${d.personId}"`}><span class="dday"><span>${n.on.getDate()}</span><span>${MONTHS[n.on.getMonth()].slice(0, 3)}</span></span>
       <span style="flex:1;min-width:0"><span style="display:block">${esc(d.title)}</span><span class="small muted">${dateLine(d, n)}${d.own ? '' : d.me ? ' · from Settings' : ' · from People'}</span></span></button>
@@ -69,6 +69,7 @@ function renderDates() {
     ${SEASONAL.map(s => `<p class="small" style="margin:4px 0"><b>${esc(s.t)}</b> <span class="muted">· ${esc(s.q)}</span></p>`).join('')}
   </main>${tabs('journal')}`;
   $app.querySelector('#addd').onclick = () => dateSheet();
+  $app.querySelector('#palerts').onclick = () => alertsSheet();
   $app.querySelector('main').addEventListener('click', (e) => { const b = e.target.closest('[data-ed]'); if (b) dateSheet(S.dates.find(x => x.id === b.dataset.ed)); });
 }
 function dateSheet(d) {

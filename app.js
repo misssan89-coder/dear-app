@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -2329,7 +2329,8 @@ async function renderSettings(arg) {
 </details>
     <details class="setsec"><summary><span>Nudges and dates<br><span class="small muted">${S.nudgesOn ? 'On' : 'Off'} · birthdays and anniversaries</span></span></summary>
     <div class="card">
-      <label class="list-row"><span>Gentle nudges to reflect<br><span class="small muted">On Home: birthdays and anniversaries coming up, Christmas and summer, and a quiet prompt if you haven’t written for a few days. They only show inside the app.</span></span><input type="checkbox" id="nudgeOn" ${S.nudgesOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <label class="list-row"><span>Gentle nudges to reflect<br><span class="small muted">On Home: birthdays and anniversaries coming up, Christmas and summer, and a quiet prompt if you haven’t written for a few days. These show inside the app.</span></span><input type="checkbox" id="nudgeOn" ${S.nudgesOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+      <button class="list-row" id="phonealerts" style="width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left"><span>Alerts on your phone<br><span class="small muted">Birthdays, dates and a weekly reminder to write, in your phone’s Calendar</span></span><span>→</span></button>
       <button class="list-row" data-go="#/dates" style="width:100%;border:0;background:none;text-align:left"><span>Dates to remember</span><span>→</span></button>
     </div>
 </details>
@@ -2360,6 +2361,7 @@ async function renderSettings(arg) {
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
   q('#themeSeg').onclick = async (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; applyTheme(S.theme); await DB.setMeta('theme', S.theme); q('#themeSeg').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === S.theme)); };
   q('#lookSet').onclick = async (e) => { const b = e.target.closest('[data-look]'); if (!b) return; S.coverStyle = b.dataset.look; await DB.setMeta('coverStyle', S.coverStyle); q('#lookSet').querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-checked', x.dataset.look === S.coverStyle)); toast('New books will start in ' + LOOKS[S.coverStyle].name); };
+  q('#phonealerts').onclick = () => alertsSheet();
   q('#nudgeOn').onchange = async (e) => { S.nudgesOn = e.target.checked; await DB.setMeta('nudgesOn', S.nudgesOn); toast(S.nudgesOn ? 'Nudges on' : 'Nudges off'); };
   q('#teenOn').onchange = async (e) => { S.teen = e.target.checked; await DB.setMeta('teen', S.teen); toast(S.teen ? 'Teen mode on' : 'Teen mode off'); };
   q('#dayone').onclick = () => q('#dofile').click();
