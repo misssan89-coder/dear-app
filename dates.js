@@ -105,18 +105,18 @@ function nudgesHtml() {
   const out = [];
   const soon = allDates().map(d => ({ d, n: nextOf(d) })).filter(x => x.n.days >= 0 && x.n.days <= 7 && !(x.d.kind === 'birthday' && !x.d.me && x.n.days === 0)) // today's birthdays already have their own card
     .sort((a, b) => a.n.days - b.n.days).slice(0, 3);
-  for (const { d, n } of soon) out.push(`<button class="nudge" data-go="${writeLinkFor(d, n)}"><span class="nd">${n.days === 0 ? 'Today' : n.days === 1 ? 'Tomorrow' : 'In ' + n.days + ' days'}</span><span style="flex:1"><span style="display:block">${esc(d.title)}${d.yearly && n.years > 0 ? (d.kind === 'birthday' ? ` · ${d.me ? 'you turn' : 'turns'} ${n.years}` : ` · ${n.years} year${n.years === 1 ? '' : 's'}`) : ''}</span><span class="small muted">Write a few lines about it</span></span><span aria-hidden="true">→</span></button>`);
+  for (const { d, n } of soon) out.push(`<button class="nudge" data-go="${writeLinkFor(d, n)}"><span style="flex:1"><span class="nd">${n.days === 0 ? 'Today' : n.days === 1 ? 'Tomorrow' : 'In ' + n.days + ' days'}</span><span style="display:block">${esc(d.title)}${d.yearly && n.years > 0 ? (d.kind === 'birthday' ? ` · ${d.me ? 'you turn' : 'turns'} ${n.years}` : ` · ${n.years} year${n.years === 1 ? '' : 's'}`) : ''}</span><span class="small muted">Write a few lines about it</span></span><span aria-hidden="true">→</span></button>`);
   const s = seasonNow();
-  if (s) out.push(`<button class="nudge" data-go="#/write/new?prompt=${encodeURIComponent(s.q)}"><span class="nd">This time of year</span><span style="flex:1"><span style="display:block">${esc(s.t)}</span><span class="small muted">${esc(s.q)}</span></span><span aria-hidden="true">→</span></button>`);
+  if (s) out.push(`<button class="nudge" data-go="#/write/new?prompt=${encodeURIComponent(s.q)}"><span style="flex:1"><span class="nd">This time of year</span><span style="display:block">${esc(s.t)}</span><span class="small muted">${esc(s.q)}</span></span><span aria-hidden="true">→</span></button>`);
   const last = S.entries[0] ? S.entries[0].date : null;
   const gap = last ? Math.round((parseYmd(t) - parseYmd(last)) / 86400000) : null;
   const sunday = new Date().getDay() === 0;
   if ((gap !== null && gap >= 3) || sunday) {
     const q = REFLECT[Math.floor(Date.now() / 86400000) % REFLECT.length];
-    out.push(`<button class="nudge" data-go="#/write/new?prompt=${encodeURIComponent(q)}"><span class="nd">${sunday ? 'Sunday' : gap + ' days'}</span><span style="flex:1"><span style="display:block">${sunday ? 'Look back on your week' : 'A quiet minute to reflect?'}</span><span class="small muted">${esc(q)}</span></span><span aria-hidden="true">→</span></button>`);
+    out.push(`<button class="nudge" data-go="#/write/new?prompt=${encodeURIComponent(q)}"><span style="flex:1"><span class="nd">${sunday ? 'Sunday' : gap + ' days'}</span><span style="display:block">${sunday ? 'Look back on your week' : 'A quiet minute to reflect?'}</span><span class="small muted">${esc(q)}</span></span><span aria-hidden="true">→</span></button>`);
   }
   if (!out.length) return '';
-  return `<div class="nudges"><div class="row" style="margin:18px 0 6px"><p class="lbl" style="margin:0;flex:1">A gentle nudge</p><button class="link small" id="nhide" style="font-size:12px;min-height:32px">Not today</button></div>${out.join('')}</div>`;
+  return `<div class="nudges"><div class="row" style="margin:18px 0 6px"><p class="lbl" style="margin:0;flex:1">A gentle nudge</p><button class="link small" id="nhide" style="font-size:12px;min-height:32px">Not today</button></div>${out[0]}</div>`; // one nudge at a time keeps Home calm
 }
 function bindNudges(root) {
   const h = root.querySelector('#nhide');

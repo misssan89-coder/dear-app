@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.6.9';
+const VERSION = '0.7.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -287,6 +287,8 @@ const sortNewest = (a, b) => (b.date + (b.createdAt || '')).localeCompare(a.date
 const hasContent = (e) => (e.title || '').trim() || (e.body || '').trim() || e.mood || e.fav || (e._mediaCount || 0) > 0;
 
 // ---------- data ----------
+const ORDER_TYPED = /(?:\/|#)\s*0*(\d{1,2})\b/;
+const stripOrder = (rel) => (rel || '').replace(/\s*(?:\/|#)\s*0*\d{1,2}\b\s*/, ' ').replace(/\s+/g, ' ').trim();
 async function load() {
   const [entries, books, people, media] = await Promise.all([DB.all('entries'), DB.all('books'), DB.all('people'), DB.all('media')]);
   const counts = {}, firstPhoto = {};
@@ -301,6 +303,14 @@ async function load() {
   S.entries = entries.filter(e => e.kind !== 'letter' && e.kind !== 'private'); // private entries live in private.js, locked
   S.books = books.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.createdAt.localeCompare(b.createdAt));
   S.people = people.sort((a, b) => a.name.localeCompare(b.name));
+  // Older trees typed birth order into "who they are" (e.g. "3rd Uncle /05"). Move it into the birth order box once.
+  for (const p of S.people) {
+    const m = ORDER_TYPED.exec(p.relation || '');
+    if (!m) continue;
+    if (!p.birthOrder) p.birthOrder = +m[1];
+    p.relation = stripOrder(p.relation);
+    await DB.put('people', p);
+  }
   S.name = await DB.getMeta('name', '');
   S.lastExport = await DB.getMeta('lastExport', null); S.exportSnooze = await DB.getMeta('exportSnooze', null); S.keepOriginals = await DB.getMeta('keepOriginals', false);
   S.driveOn = await DB.getMeta('driveOn', false); S.driveLast = await DB.getMeta('driveLast', null);
@@ -557,7 +567,7 @@ function renderHome() {
     <p class="lbl" style="display:flex;align-items:center">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0;margin-left:4px">· swipe left to hide</span><button class="link small" id="tidyl" style="margin-left:auto;text-transform:none;letter-spacing:0;min-height:32px">Edit</button>' : ''}</p>
     <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="tidybtn" data-hide="${e.id}" aria-label="Hide from Lately">Hide</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
-    ${exportOld ? `<div class="note" id="copynote" style="margin-top:18px"><b>Keep a copy safe.</b> Your ${S.entries.length} memories are only on this phone. ${sinceCopy === null ? 'You haven’t saved a copy yet.' : `Your last copy was ${sinceCopy} days ago.`}<div class="row" style="margin-top:10px"><button class="btn ghost" id="copylater" style="min-height:40px">Later</button><button class="btn" data-go="#/settings/export" style="min-height:40px">Save a copy</button></div></div>` : ''}
+    ${exportOld && !needsInstall ? `<div class="note" id="copynote" style="margin-top:18px"><b>Keep a copy safe.</b> Your ${S.entries.length} memories are only on this phone. ${sinceCopy === null ? 'You haven’t saved a copy yet.' : `Your last copy was ${sinceCopy} days ago.`}<div class="row" style="margin-top:10px"><button class="btn ghost" id="copylater" style="min-height:40px">Later</button><button class="btn" data-go="#/settings/export" style="min-height:40px">Save a copy</button></div></div>` : ''}
   </main>${tabs('home')}`;
   hydrateThumbs();
   const cl = $app.querySelector('#copylater'); cl && (cl.onclick = async () => { S.exportSnooze = new Date().toISOString(); await DB.setMeta('exportSnooze', S.exportSnooze); $app.querySelector('#copynote').remove(); });
@@ -962,7 +972,12 @@ async function renderLetter(arg) {
 }
 
 // ---------- children & Kids mode ----------
-const children = () => S.people.filter(p => p.isChild);
+// Children eldest first: the birth order number, then birthday or birth year, then name.
+const kidKey = (p) => [p.birthOrder ? +p.birthOrder : 99, p.birthday || (p.birthYear ? p.birthYear + '-07-01' : '9999'), p.name];
+const children = () => S.people.filter(p => p.isChild).sort((a, b) => {
+  const ka = kidKey(a), kb = kidKey(b);
+  return ka[0] - kb[0] || ka[1].localeCompare(kb[1]) || ka[2].localeCompare(kb[2]);
+});
 function speakerIcon(playing) {
   return playing ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>`
     : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg>`;
@@ -1705,10 +1720,7 @@ function renderBook(id) {
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/read/${b.id}">Read</button></div>
     <div style="margin:-2px 0 8px"><button class="link small" data-go="#/preview/${b.id}">Preview & print</button></div>
     <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
-    <p class="lbl" style="margin:12px 0 4px">Headings</p>${headChips(b)}
-    <p class="lbl" style="margin:12px 0 4px">Style <button class="link small" id="btitle" style="text-transform:none;letter-spacing:0;margin-left:8px;min-height:28px">Title page and dedication</button></p>${styleChips(b)}
-    <p class="lbl" style="margin:12px 0 4px">Paper</p>${paperChips(b)}
-    <p class="lbl" style="margin:12px 0 4px">Dates on the pages</p>${datesChips(b)}
+    <p class="small muted" style="margin:12px 0 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center"><span>${esc(bookLookLine(b))}</span><button class="link small" data-go="#/preview/${b.id}" style="min-height:32px">Change the look</button><button class="link small" id="btitle" style="min-height:32px">Title page and dedication</button></p>
     ${contentsHtml(L)}
     ${bookIdeasCard(b)}
     ${list.length ? '<p class="small muted" style="margin:14px 0 0;display:flex;gap:8px;align-items:center"><span style="flex:1">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</span><button class="link small" id="tidyb" style="min-height:32px">Edit</button></p>' : ''}
@@ -1722,10 +1734,6 @@ function renderBook(id) {
   const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
   $app.querySelector('#bhelp').onclick = booksHelpSheet;
   const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
-  bindHeadChips(b, () => renderBook(id));
-  bindDatesChips(b, () => renderBook(id));
-  bindPaperChips(b, () => renderBook(id));
-  bindStyleChips(b, () => renderBook(id));
   $app.querySelector('#btitle').onclick = () => titlePageSheet(b, () => renderBook(id));
   $app.querySelector('#addch').onclick = () => newChapterSheet(b);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
@@ -1769,11 +1777,26 @@ function personRow(p) {
   const n = S.entries.filter(e => (e.peopleIds || []).includes(p.id) || S.books.some(b => b.personId === p.id && (e.bookIds || []).includes(b.id))).length;
   return `<button class="person" data-go="#/person/${p.id}"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span><span style="flex:1"><span class="serif">${esc(p.name)}</span><span class="small muted">${[p.relation, ageText(p), n + ' memor' + (n === 1 ? 'y' : 'ies')].filter(Boolean).map(esc).join(' · ')}</span></span></button>`;
 }
+// A long list is grouped by family side (the same sides as the tree), each one folding. Short lists stay as one list.
+function peopleGroups() {
+  if (S.people.length <= 12) return S.people.map(personRow).join('');
+  let branches = [];
+  try { branches = treeBranches(null); } catch (e) { return S.people.map(personRow).join(''); }
+  const seen = new Set(), groups = [];
+  for (const b of branches) {
+    const ps = S.people.filter(p => b.ids.has(p.id) && !seen.has(p.id));
+    ps.forEach(p => seen.add(p.id));
+    if (ps.length) { const who = personById(b.k), sd = who && sideOf(who.relation); groups.push({ t: b.k === 'close' ? 'Your close family' : sd === 'mum' ? 'Mum’s side' : sd === 'dad' ? 'Dad’s side' : b.t, ps }); }
+  }
+  const rest = S.people.filter(p => !seen.has(p.id));
+  if (rest.length) groups.push({ t: groups.length ? 'Everyone else' : 'Everyone', ps: rest });
+  return groups.map((g, i) => `<details class="pgrp"${i === 0 ? ' open' : ''}><summary><span class="pgt">${esc(g.t)}</span><span class="small muted">${g.ps.length}</span></summary>${g.ps.map(personRow).join('')}</details>`).join('');
+}
 function renderPeople(arg) {
   const kids = children();
   const tree = peopleView === 'tree' && !S.teen;
   const list = tree ? '<div id="treehost"></div>'
-    : S.people.length ? `${S.people.length > 6 ? `<label class="sr" for="pfind">Find someone</label><input id="pfind" class="search" type="search" placeholder="Find someone" autocomplete="off" style="margin-top:0">` : ''}<div id="plist">${S.people.map(personRow).join('')}</div>`
+    : S.people.length ? `${S.people.length > 6 ? `<label class="sr" for="pfind">Find someone</label><input id="pfind" class="search" type="search" placeholder="Find someone" autocomplete="off" style="margin-top:0">` : ''}<div id="plist">${peopleGroups()}</div>`
     : `<div class="empty">${beaver('wave')}<span class="serif">No one here yet.</span>Add the people you write about.</div>`;
   $app.innerHTML = `<main class="screen">
     ${header('Your people')}
@@ -1790,7 +1813,7 @@ function renderPeople(arg) {
   $app.querySelector('#addp').onclick = () => personSheet();
   if (tree) drawTree($app.querySelector('#treehost'));
   const pf = $app.querySelector('#pfind');
-  pf && (pf.oninput = () => { const v = pf.value.trim().toLowerCase(); $app.querySelector('#plist').innerHTML = S.people.filter(p => !v || p.name.toLowerCase().includes(v) || (p.relation || '').toLowerCase().includes(v)).map(personRow).join('') || '<p class="muted small">No one by that name.</p>'; });
+  pf && (pf.oninput = () => { const v = pf.value.trim().toLowerCase(); $app.querySelector('#plist').innerHTML = !v ? peopleGroups() : S.people.filter(p => p.name.toLowerCase().includes(v) || (p.relation || '').toLowerCase().includes(v)).map(personRow).join('') || '<p class="muted small">No one by that name.</p>'; });
   const seg = $app.querySelector('.seg'); seg && (seg.onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { peopleView = b.dataset.v; renderPeople(); } });
 }
 // ---------- a baby record: when, where, how heavy and how long they were ----------
@@ -1933,7 +1956,7 @@ function personSheet(p) {
     };
     const savePerson = async (name) => {
       const rec = p || { id: uid(), color: COVER_COLOURS[(S.people.length + 1) % 5], createdAt: new Date().toISOString() };
-      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pyrwrap').hidden ? el.querySelector('#pb').value : ''; { const y = parseInt(el.querySelector('#pyear').value, 10); if (!rec.birthday && y >= 1800 && y <= new Date().getFullYear()) rec.birthYear = y; else delete rec.birthYear; } rec.birthOrder = parseInt(el.querySelector('#pord').value, 10) || null; { const d = parseInt(el.querySelector('#pdeath').value, 10); if (d >= 1800 && d <= new Date().getFullYear()) rec.deathYear = d; else delete rec.deathYear; } rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
+      rec.name = name; rec.relation = rel.value.trim(); rec.birthday = el.querySelector('#pyrwrap').hidden ? el.querySelector('#pb').value : ''; { const y = parseInt(el.querySelector('#pyear').value, 10); if (!rec.birthday && y >= 1800 && y <= new Date().getFullYear()) rec.birthYear = y; else delete rec.birthYear; } rec.birthOrder = parseInt(el.querySelector('#pord').value, 10) || null; { const m = ORDER_TYPED.exec(rec.relation); if (m) { if (!rec.birthOrder) rec.birthOrder = +m[1]; rec.relation = stripOrder(rec.relation); } } { const d = parseInt(el.querySelector('#pdeath').value, 10); if (d >= 1800 && d <= new Date().getFullYear()) rec.deathYear = d; else delete rec.deathYear; } rec.isChild = ch.checked; rec.parentIds = [...parents]; rec.about = el.querySelector('#pabout').value.trim(); rec.feel = el.querySelector('#pfeel').value.trim(); rec.story = el.querySelector('#pstory').value.trim();
       if (ch.checked) { const br = readBabyFields(el); if (br) rec.birth = br; else delete rec.birth; }
       // Married to: kept on both people, and taken off anyone either was married to before.
       const oldSp = rec.spouseId || '';
