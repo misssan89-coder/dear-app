@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.8.2';
+const VERSION = '0.8.3';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -2414,7 +2414,7 @@ async function renderSettings(arg) {
 </details>
     <details class="setsec"><summary><span>About and start again<br><span class="small muted">Version ${VERSION}</span></span></summary>
     <div class="card small">
-      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: ordering printed books, automatic backups, Face ID, and AI prompts and summaries (those need the full app).</p>
+      <p style="margin:0 0 8px">dear; trial ${VERSION}. Not in this trial yet: ordering printed books, iCloud backup, Face ID, and AI prompts and summaries (those need the full app).</p>
       <p class="muted" style="margin:0">Fonts are built in, so dear; works offline and never contacts Google.</p>
     </div>
     <p class="lbl">Start again</p>

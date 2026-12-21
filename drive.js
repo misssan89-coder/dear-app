@@ -9,7 +9,7 @@
 
 // Made in Google Cloud Console (OAuth client, Web application, origin https://misssan89-coder.github.io).
 // Not a secret: it only names the app to Google.
-const GDRIVE_CLIENT_ID = '';
+const GDRIVE_CLIENT_ID = '418267430072-mtfqclbje2op5a10bd08tthdbgmg7v49.apps.googleusercontent.com';
 const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const GD_FILES = ['dear-backup-a.zip', 'dear-backup-b.zip'];
 
