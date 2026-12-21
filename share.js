@@ -32,7 +32,7 @@ async function sendLocked(entries, title, kindLabel) {
   });
 }
 
-async function sendMemory(e) { await sendLocked([e], e.title || `A memory from ${fmtShort(e.date)}`, 'memory'); }
+async function sendMemory(e) { await sendLocked([e], e.title || `A memory from ${entryDateShort(e)}`, 'memory'); }
 async function sendChapter(b, chName) {
   const ch = bookLayout(b).chapters.find(c => c.name === chName); if (!ch) return;
   await sendLocked(ch.entries, chName, 'chapter');
