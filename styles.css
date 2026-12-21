@@ -701,3 +701,7 @@ input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
 .jsearch .search{flex:1;margin:12px 0}
 .jsearch .link{flex:none;font-size:14px;min-height:40px}
 #speakbtn[aria-pressed="true"]{background:var(--ink);color:var(--rice,#F8F6F1);border-color:var(--ink)}
+/* Language choice on the first welcome screen: small, top right */
+.wlang{display:flex;justify-content:flex-end}
+.wlang select{width:auto;min-height:36px;padding:4px 30px 4px 12px;font-size:14px;border-radius:999px}
+.langpick{margin:0 0 6px}

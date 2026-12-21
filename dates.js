@@ -3,16 +3,17 @@
 'use strict';
 
 const DATE_KINDS = [['anniversary', 'Anniversary'], ['first', 'A first'], ['birthday', 'Birthday'], ['other', 'Something else']];
-const REFLECT = [
+const REFLECT_EN = [
   'What’s been on your mind this week?',
   'What made this week feel like this week?',
   'A small moment from the last few days you don’t want to lose.',
   'What are you grateful for right now?',
   'Who did you think about today, and why?',
 ];
+const REFLECT = (window.DEAR_PACK && DEAR_PACK.REFLECT) || REFLECT_EN;
 
 // Times of year with their own question. Shown on Home between start and end (month-day).
-const SEASONAL = [
+const SEASONAL_EN = [
   { from: '05-25', to: '06-10', t: 'Plans for summer', q: 'What do you want this summer to be full of?' },
   { from: '08-25', to: '09-08', t: 'The end of summer', q: 'What will you remember about this summer?' },
   { from: '10-28', to: '11-01', t: 'Halloween', q: 'What were the costumes this year, and who was scared?' },
@@ -21,6 +22,8 @@ const SEASONAL = [
   { from: '01-01', to: '01-07', t: 'A new year', q: 'What do you hope this year holds?' },
   { from: '03-18', to: '03-24', t: 'The start of spring', q: 'What’s growing, in the garden or in you?' },
 ];
+// The chosen language's words, on the same days as the English list.
+const SEASONAL = SEASONAL_EN.map((s, i) => ({ ...s, ...((window.DEAR_PACK && DEAR_PACK.SEASONAL || [])[i] || {}) }));
 function seasonNow() { const md = today().slice(5); return SEASONAL.find(s => md >= s.from && md <= s.to) || null; }
 
 // Every date: the ones you added, your own birthday, plus birthdays from People (edited there).

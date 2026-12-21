@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.7.4';
+const VERSION = '0.8.0';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -24,7 +24,7 @@ function applyTheme(t) {
 if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if ((S.theme || 'light') === 'auto') applyTheme('auto'); });
 const MOODS = ['Great', 'Good', 'Okay', 'Tough', 'Low'];
 // Questions, in sets: for today, and the deeper ones a life story needs. PROMPTS is every question, for "today's question" and "Ask me another".
-const PROMPT_SETS = [
+const PROMPT_SETS_EN = [
   ['Today', ['What made you smile today?',
   'What did someone say today that you want to remember?',
   'Describe this morning in five small details.',
@@ -101,6 +101,8 @@ const PROMPT_SETS = [
     'What is on your fridge right now, and what is the story of each thing?',
   ]],
 ];
+// The questions in the chosen language (lang/<code>.js), else English.
+const PROMPT_SETS = (window.DEAR_PACK && DEAR_PACK.PROMPT_SETS) || PROMPT_SETS_EN;
 const PROMPTS = PROMPT_SETS.flatMap(([, qs]) => qs);
 const promptSet = (q) => (PROMPT_SETS.find(([, qs]) => qs.includes(q)) || PROMPT_SETS[0])[1];
 // For a memory from long ago: a month, a season, a year, or "around" a year, instead of an exact day.
@@ -157,8 +159,8 @@ const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const today = () => ymd(new Date());
-const fmtLong = (s) => parseYmd(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const fmtShort = (s) => parseYmd(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const fmtLong = (s) => parseYmd(s).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const fmtShort = (s) => parseYmd(s).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 // Approximate dates, for memories from long ago: e.approx = 'month' | 'season' | 'year' | 'around'. e.date still holds a real date so everything sorts;
 // these show the words instead. Seasons are the UK's: spring from March, summer June, autumn September, winter December.
 const APPROX_SEASONS = [['spring', '03'], ['summer', '06'], ['autumn', '09'], ['winter', '12']];
@@ -173,7 +175,8 @@ function approxText(e, long) {
 }
 const entryDateShort = (e) => approxText(e) || fmtShort(e.date);
 const entryDateLong = (e) => approxText(e, true) || fmtLong(e.date);
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = LANG === 'en' ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  : Array.from({ length: 12 }, (_, m) => { const t = new Date(2024, m, 1).toLocaleDateString(LOCALE, { month: 'long' }); return t[0].toUpperCase() + t.slice(1); });
 
 // Headings: last letter in the italic serif, except l, i, I, j (they read as a slash).
 function H(text) {
@@ -240,6 +243,7 @@ function confirmSheet(title, text, yes, danger) {
 
 function greeting() {
   const h = new Date().getHours();
+  if (window.DEAR_PACK && DEAR_PACK.greeting) return DEAR_PACK.greeting[h < 12 ? 0 : h < 18 ? 1 : 2];
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -321,6 +325,7 @@ async function load() {
   S.hiddenLately = await DB.getMeta('hiddenLately', []);
   S.dates = await DB.getMeta('dates', []); S.nudgesOn = await DB.getMeta('nudgesOn', true); S.myBirthday = await DB.getMeta('myBirthday', ''); S.myBirthOrder = await DB.getMeta('myBirthOrder', null); S.nudgeHidden = await DB.getMeta('nudgeHidden', null); S.theme = await DB.getMeta('theme', 'light'); applyTheme(S.theme); S.coverStyle = await DB.getMeta('coverStyle', 'soft');
   S.appLock = await DB.getMeta('appLock', null);
+  { const ml = await DB.getMeta('lang', null); if (ml && LANG_LOCALE[ml] && ml !== LANG && !langChosen()) { setLang(ml); return; } }
   S.kidQs = await DB.getMeta('kidQs', []); // your own questions for Kids mode: {id, q, for: personId or ''}
 }
 
@@ -427,6 +432,7 @@ function renderWelcome(step) {
   // First: what your memories become (a page from a finished book), before anything is asked.
   if (!step) {
     $app.innerHTML = `<main class="screen full welcome0" style="display:flex;flex-direction:column;min-height:100dvh">
+      <div class="wlang"><label class="sr" for="wlang">Language</label><select id="wlang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div style="flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center">
         <div class="samplepage bookfont hf-classic" aria-hidden="true">
           <div class="pv-run">The summer we moved</div>
@@ -440,6 +446,7 @@ function renderWelcome(step) {
       <button class="btn block" id="begin" style="margin-top:24px">Begin</button>
     </main>`;
     $app.querySelector('#begin').onclick = () => go('#/welcome/name');
+    $app.querySelector('#wlang').onchange = (e) => setLang(e.target.value);
     return;
   }
   if (step === '2') {
@@ -903,7 +910,7 @@ async function renderLetter(arg) {
     <label class="field"><span>Opens on</span><input type="date" id="open" min="${today()}" value="${esc(l.openOn)}"></label>
     <div class="chips" id="quick" style="margin:-4px 0 8px"></div>
     <div class="serif greet" id="greet">dear; ${esc(letterTo(l))},</div>
-    <textarea class="body-in" id="body" placeholder="Write your letter… or leave a voice note" aria-label="Your letter">${esc(l.body)}</textarea>
+    <textarea class="body-in" dir="auto" id="body" placeholder="Write your letter… or leave a voice note" aria-label="Your letter">${esc(l.body)}</textarea>
     <div id="lvoices"></div>
     <div class="tools"><button type="button" id="lrec">${icon('mic', 18)} Voice note</button></div>
     <p class="small muted" style="margin:6px 0 0">Say it in your own voice. It stays sealed with the letter.</p>
@@ -989,7 +996,7 @@ function kidsCard() {
     <div class="kidnames" role="group" aria-label="Whose turn is it?">${kids.map(p => `<button data-go="#/kids/${p.id}" aria-label="${esc(p.name)}’s turn"><span class="av serif" style="background:${p.color || '#B5BDAC'}">${esc(p.name[0])}</span><span class="serif">${esc(p.name)}</span></button>`).join('')}</div></div>`;
 }
 // Each question has a version to say or write and a version to draw. `d: 1` opens on drawing first.
-const KID_QS = [
+const KID_QS_EN = [
   { q: 'What’s your favourite thing to do right now?', draw: 'Draw yourself doing your favourite thing.' },
   { q: 'Who is your best friend, and why?', draw: 'Draw you and your best friend playing together.' },
   { q: 'What do you want to be when you grow up?', draw: 'Draw yourself as a grown-up, doing your dream job.' },
@@ -1012,6 +1019,7 @@ const KID_QS = [
   { q: 'What would you build if you could build anything?', draw: 'Draw something amazing you would build.', d: 1 },
   { q: 'What’s your favourite toy?', draw: 'Draw your favourite toy.', d: 1 },
 ];
+const KID_QS = (window.DEAR_PACK && DEAR_PACK.KID_QS) || KID_QS_EN;
 // A child's drawings: kids memories with a picture, newest first.
 async function kidArt(pid) {
   const byId = new Map(S.entries.filter(e => e.kind === 'kids').map(e => [e.id, e]));
@@ -1388,7 +1396,7 @@ async function renderWriter(arg) {
     ${e.kind === 'kids' && e.author ? `<p class="small muted" style="margin:0">Answered by ${esc(personById(e.author)?.name || 'a child')} in Kids mode</p>` : ''}
     <div class="wmeta"><label ${e.approx ? 'hidden' : ''} id="datelab">Date <input type="date" id="date" value="${e.date}" max="${today()}"></label><button class="link small" id="approxbtn" style="min-height:32px">${e.approx ? esc(approxText(e, true)) + ' · change' : 'Not sure of the day?'}</button><span>${e.createdAt ? new Date(e.createdAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}</span></div>
     <div class="serif greet" id="greet">${esc(greet)}</div>
-    <textarea class="title-in" id="title" rows="1" placeholder="Title (optional)" aria-label="Title">${esc(e.title)}</textarea>
+    <textarea class="title-in" dir="auto" id="title" rows="1" placeholder="Title (optional)" aria-label="Title">${esc(e.title)}</textarea>
     ${isNew && params.get('prompt') && PROMPTS.includes(params.get('prompt')) ? `<button class="link small" id="nextq" style="margin:0 0 6px">↻ Ask me another question</button>` : ''}
     <div class="flow" id="flow"></div>
     <div id="mediabox"></div>
@@ -1438,7 +1446,7 @@ async function renderWriter(arg) {
     for (const ln of lines) { cur.push(ln); if (ln.trim()) { if (gi < gaps.length && count === gaps[gi]) { parts.push(cur.join('\n')); cur = []; gi++; } count++; } }
     parts.push(cur.join('\n'));
     const fig = (m) => `<figure class="inph" data-ph="${m.id}"><button class="phopen" data-view="${m.id}" aria-label="Look at photo"><img data-media="${m.id}" alt="Photo"></button><button class="x" data-rm="${m.id}" aria-label="Remove photo">×</button><button class="mv" data-place="${m.id}" aria-label="Move photo">↕</button></figure>`;
-    flow.innerHTML = top.map(fig).join('') + parts.map((t, i) => `<textarea class="body-in" rows="1" data-seg="${i}" placeholder="${i === 0 ? 'Begin writing… or tap 🎙 on your keyboard to speak' : ''}" aria-label="Your memory">${esc(t)}</textarea>${i < gaps.length ? at.get(gaps[i]).map(fig).join('') : ''}`).join('') + bottom.map(fig).join('');
+    flow.innerHTML = top.map(fig).join('') + parts.map((t, i) => `<textarea class="body-in" dir="auto" rows="1" data-seg="${i}" placeholder="${i === 0 ? 'Begin writing… or tap 🎙 on your keyboard to speak' : ''}" aria-label="Your memory">${esc(t)}</textarea>${i < gaps.length ? at.get(gaps[i]).map(fig).join('') : ''}`).join('') + bottom.map(fig).join('');
     const ts = segs(); ts.forEach((t, i) => growSeg(t, i === ts.length - 1));
     for (const img of flow.querySelectorAll('img[data-media]')) { const m = writer.media.find(x => x.id === img.dataset.media); if (m) img.src = await mediaUrl(m); }
   };
@@ -1489,7 +1497,7 @@ async function renderWriter(arg) {
       const t = a && a.matches && a.matches('#flow .body-in') ? a : (writer.lastSel && writer.lastSel.t && document.contains(writer.lastSel.t) ? writer.lastSel.t : [...flow.querySelectorAll('.body-in')].pop());
       if (!t) return;
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      rec = new SR(); rec.lang = navigator.language || 'en-GB'; rec.continuous = true; rec.interimResults = false;
+      rec = new SR(); rec.lang = SPEECH_LANG; rec.continuous = true; rec.interimResults = false;
       let at = a === t ? t.selectionEnd : (writer.lastSel && writer.lastSel.t === t ? writer.lastSel.e : t.value.length);
       rec.onresult = (ev) => {
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -2336,6 +2344,7 @@ async function renderSettings(arg) {
     <p class="small muted" id="setnone" hidden>Nothing matches. Try another word.</p>
     <p class="lbl" id="youlbl">You</p>
     <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label><label class="field" style="margin:12px 0 0"><span>Your place among your brothers and sisters (1 = eldest)</span><input id="myord" type="number" inputmode="numeric" min="1" max="30" value="${esc(S.myBirthOrder ? String(S.myBirthOrder) : '')}" placeholder="Puts you in order on the family tree"></label></div>
+    <div class="card" style="margin-top:10px">${langPicker('setlang')}<p class="small muted" style="margin:0">Questions, Kids mode, Speak to write and dates use it. Menus are in English for now.</p></div>
     <details class="setsec"${arg === 'export' ? ' open' : ''}><summary><span>Backup and storage<br><span class="small muted">${S.lastExport ? 'Last exported ' + fmtShort(S.lastExport.slice(0, 10)) : 'Never exported yet'} · export, restore, Recently deleted</span></span></summary>
     ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
     <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
@@ -2420,6 +2429,7 @@ async function renderSettings(arg) {
   q('#kept').onclick = keptSheet;
   q('#alk').onclick = () => appLockSheet();
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
+  q('#setlang').onchange = (e) => setLang(e.target.value);
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
   q('#myord').onchange = async (e) => { S.myBirthOrder = parseInt(e.target.value, 10) || null; await DB.setMeta('myBirthOrder', S.myBirthOrder); toast('Saved'); };
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
