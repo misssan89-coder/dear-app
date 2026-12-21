@@ -187,7 +187,9 @@ h3{font-size:17px}
 .tnode .rl{font-family:Inter,system-ui,sans-serif;font-size:11px;fill:var(--muted)}
 .tnode.me rect{fill:var(--ink);stroke:var(--ink)}
 .tnode.me .nm{fill:var(--rice)}
-.tctl{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px}
+.row:has(> #tfind){flex-wrap:wrap}
+.tctl{display:flex;gap:6px;order:-1;width:100%;justify-content:flex-end;margin:-2px 0 8px}
+.tctl .iconbtn{width:40px;height:40px;min-height:40px}
 .tctl .iconbtn{background:var(--white);border:1px solid var(--linen);box-shadow:0 1px 3px rgba(48,49,45,.12)}
 
 /* ticking memories, people and photos */
@@ -598,7 +600,7 @@ html[data-theme=dark] .sheet #sigc{filter:none}
 .homeextra{margin-top:14px}
 
 /* Welcome: a page from a finished book */
-.samplepage{width:min(78vw,300px);aspect-ratio:1/1.35;background:#fff;border:1px solid var(--linen);border-radius:3px;box-shadow:0 14px 34px rgba(48,49,45,.16);padding:22px 20px;text-align:left;transform:rotate(-1.5deg);display:flex;flex-direction:column;color:#30312D}
+.samplepage{width:min(78vw,300px,calc(50dvh / 1.35));aspect-ratio:1/1.35;background:#fff;border:1px solid var(--linen);border-radius:3px;box-shadow:0 14px 34px rgba(48,49,45,.16);padding:22px 20px;text-align:left;transform:rotate(-1.5deg);display:flex;flex-direction:column;color:#30312D}
 .samplepage h3{font-family:'EB Garamond',serif;font-weight:400;font-size:21px;margin:2px 0 8px}
 .samplepage .pv-body{font-size:13.5px;line-height:1.5;margin:0;flex:1}
 .samplepage .pv-run{margin:0 0 12px}
@@ -707,6 +709,17 @@ input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
 .jsearch .link{flex:none;font-size:14px;min-height:40px}
 #speakbtn[aria-pressed="true"]{background:var(--ink);color:var(--rice,#F8F6F1);border-color:var(--ink)}
 /* Language choice on the first welcome screen: small, top right */
-.wlang{display:flex;justify-content:flex-end}
+.wlang{display:flex;justify-content:flex-end;margin-bottom:14px;position:relative;z-index:2}
 .wlang select{width:auto;min-height:36px;padding:4px 30px 4px 12px;font-size:14px;border-radius:999px}
 .langpick{margin:0 0 6px}
+/* "More for …" on a child's page */
+.morefor{margin:4px 0 8px}
+.morefor>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--linen)}
+.morefor>summary::-webkit-details-marker{display:none}
+.morefor>summary::after{content:'';width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.6}
+.morefor[open]>summary::after{transform:rotate(225deg)}
+.tools .fmtpair{display:inline-flex;border:1px solid var(--linen);border-radius:22px;background:var(--white);overflow:hidden}
+.tools .fmtpair button{border:0;border-radius:0;padding:0;width:44px;justify-content:center;background:none}
+.tools .fmtpair button+button{border-left:1px solid var(--linen)}
+.pv-sep{text-align:center;margin:22px 0 18px;letter-spacing:.6em;opacity:.5}
+#tfind{flex:1 1 100%}

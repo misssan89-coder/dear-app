@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.8.3';
+const VERSION = '0.8.4';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -415,7 +415,8 @@ document.addEventListener('click', (e) => {
 });
 
 function entryCard(e, opts = {}) {
-  const books = (e.bookIds || []).map(bookById).filter(Boolean).map(b => b.name);
+  // The book's name only helps once there's more than one book to tell apart.
+  const books = S.books.filter(b => !b.personId).length > 1 || (e.bookIds || []).some(id => { const b = bookById(id); return b && b.personId; }) ? (e.bookIds || []).map(bookById).filter(Boolean).map(b => b.name) : [];
   const l1 = unfmt(e.body || '').split('\n')[0], cut = l1.length > 60 ? l1.slice(0, 60).replace(/\s+\S*$/, '') + '…' : l1;
   const title = e.title || cut || (e._mediaCount ? 'A photo or voice note' : 'Untitled');
   const ex = e.title ? unfmt(e.body || '') : unfmt(e.body || '').split('\n').slice(1).join(' ');
@@ -1411,9 +1412,9 @@ async function renderWriter(arg) {
     <div id="mediabox"></div>
     <div class="tools">
       <label style="display:contents"><input type="file" accept="image/*" multiple id="addphoto" class="sr"><button type="button" onclick="this.previousElementSibling.click()">${icon('photo', 18)} Photo</button></label>
-      <button type="button" id="recbtn">${icon('mic', 18)} Voice</button>
-      ${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button type="button" id="speakbtn" aria-pressed="false">${icon('mic', 18)} Speak to write</button>` : ''}
-      <button type="button" id="fmtb" aria-label="Bold" title="Bold"><b style="font-size:16px">B</b></button><button type="button" id="fmti" aria-label="Italic" title="Italic"><i class="serif" style="font-size:18px">I</i></button>
+      <button type="button" id="recbtn" title="Records your voice as a sound file">${icon('mic', 18)} Voice note</button>
+      ${window.SpeechRecognition || window.webkitSpeechRecognition ? `<button type="button" id="speakbtn" aria-pressed="false" title="Turns what you say into typed words">${icon('mic', 18)} Speak to type</button>` : ''}
+      <span class="fmtpair"><button type="button" id="fmtb" aria-label="Bold" title="Bold"><b style="font-size:16px">B</b></button><button type="button" id="fmti" aria-label="Italic" title="Italic"><i class="serif" style="font-size:18px">I</i></button></span>
       ${S.teen ? `<button type="button" id="doodlebtn">✏︎ Doodle</button><button type="button" id="pagebtn">📒 ${e.page ? 'Edit page' : 'Scrapbook page'}</button>` : ''}
     </div>
     ${(() => { const bchip = (b) => `<button class="chip" data-b="${b.id}" aria-pressed="${(e.bookIds || []).includes(b.id)}"><span class="wm" style="font-size:10px">dear;</span> <span class="serif">${esc(b.name)}</span></button>`;
@@ -1498,7 +1499,7 @@ async function renderWriter(arg) {
   const sp = q('#speakbtn');
   if (sp) {
     let rec = null;
-    const stop = () => { if (rec) { try { rec.stop(); } catch (_) {} } rec = null; sp.setAttribute('aria-pressed', 'false'); sp.innerHTML = `${icon('mic', 18)} Speak to write`; };
+    const stop = () => { if (rec) { try { rec.stop(); } catch (_) {} } rec = null; sp.setAttribute('aria-pressed', 'false'); sp.innerHTML = `${icon('mic', 18)} Speak to type`; };
     sp.addEventListener('pointerdown', (ev) => ev.preventDefault());
     sp.onclick = () => {
       if (rec) { stop(); return; }
@@ -1628,7 +1629,7 @@ async function toggleRecording() {
   rec.onstop = async () => {
     stream.getTracks().forEach(t => t.stop()); clearInterval(writer && writer.recTick);
     const w = writer; if (!w) return; w.rec = null;
-    btn.classList.remove('rec'); btn.innerHTML = `${icon('mic', 18)} Voice`;
+    btn.classList.remove('rec'); btn.innerHTML = `${icon('mic', 18)} Voice note`;
     const blob = new Blob(chunks, { type: rec.mimeType || type || 'audio/mp4' });
     if (!blob.size) { toast('Nothing was recorded. Please try again.'); return; }
     const m = { id: uid(), entryId: w.e.id, kind: 'voice', blob, mime: blob.type, seconds: Math.round((Date.now() - started) / 1000), speakerId: 'me', createdAt: new Date().toISOString() };
@@ -1684,7 +1685,6 @@ function renderBooks() {
     </div>
     ${(() => { const pbs = S.books.filter(b => b.personId); return pbs.length ? `<details class="pbooks"><summary><span>People’s own books</span><span class="small muted">${pbs.length}</span><span class="whocar" aria-hidden="true">▾</span></summary>${pbs.map(b => `<div class="vswipe bsw prsw" data-bid="${b.id}"><span class="vunder" aria-hidden="true">Remove</span><button class="pbrow" data-go="#/book/${b.id}"><span class="pbdot" style="background:${b.color}"></span><span class="serif" style="flex:1">${esc(b.name)}</span><span class="small muted">${counts[b.id] || 0}</span></button></div>`).join('')}</details>` : ''; })()}
     ${handed.length ? `<p class="small muted" style="margin-top:10px">“my childhood” was handed over to you. It’s yours now.</p>` : ''}
-    ${newBookIdeasHtml()}
     ${bookIdeas()}
     ${S.teen ? '' : `<p class="lbl">Your years</p>
     <button class="card" id="yearbook" style="width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;min-height:56px;margin-bottom:8px"><span><span class="serif" style="font-size:19px">A year in one book</span><br><span class="small muted">Every memory from a year, a chapter for each month</span></span><span>→</span></button>
@@ -1747,6 +1747,26 @@ function bookSheet(book, preset) {
     d && (d.onclick = () => { close(); removeBook(book); });
   });
 }
+// Everything for shaping a book, in one place, so the book page itself is just the book.
+function arrangeBookSheet(b, L) {
+  const row = (id, t, sub) => `<button class="list-row" data-a="${id}" style="width:100%;border:0;background:none;text-align:left"><span>${t}${sub ? `<br><span class="small muted">${sub}</span>` : ''}</span><span>→</span></button>`;
+  sheet(`<h2>${H('Arrange this book')}</h2><div class="card" style="padding:0 16px">
+    ${row('ch', 'Add a chapter', 'A part of the book, like “The early years”')}
+    ${row('m', 'Add memories you’ve written', 'Pick from your journal')}
+    ${S.people.length ? row('p', 'People as chapters', 'Each person’s memories gather in their own chapter') : ''}
+    ${L.chapters.length ? row('arr', 'Order of chapters', 'Move or rename chapters') : ''}
+    ${row('t', 'Title page and dedication', 'Cover photo, subtitle, who it’s by and for')}
+    ${row('look', 'Change the look', esc(bookLookLine(b)))}
+    ${row('help', 'How books work', '')}
+  </div>`, (el, close) => {
+    el.querySelectorAll('[data-a]').forEach(x => x.onclick = () => {
+      const a = x.dataset.a; close();
+      if (a === 'ch') newChapterSheet(b); else if (a === 'm') memoriesPickerSheet(b); else if (a === 'p') peopleChaptersSheet(b);
+      else if (a === 'arr') chaptersSheet(b); else if (a === 't') titlePageSheet(b, () => renderBook(b.id)); else if (a === 'look') go('#/preview/' + b.id); else booksHelpSheet();
+    });
+  });
+}
+
 function renderBook(id) {
   const b = bookById(id); if (!b) return go('#/books');
   const L = bookLayout(b), list = L.all;
@@ -1768,24 +1788,17 @@ function renderBook(id) {
     <div style="margin:18px 0 6px;font-size:28px">${wordmark(b.name)}</div>
     <p class="muted" style="margin:0">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${b.sharedFrom ? ` · from ${esc(b.sharedFrom)}` : ''}${L.chapters.length ? ` · ${L.chapters.length} chapter${L.chapters.length === 1 ? '' : 's'}` : ''}${person && person.birthday ? ` · ${esc(person.name)} is ${ageOn(person.birthday)}` : ''}</p>
     <div class="row" style="margin:16px 0 10px"><button class="btn" data-go="#/write/new?book=${b.id}">Write in this book</button><button class="btn ghost" style="flex:none" data-go="#/read/${b.id}">Read</button></div>
-    <div style="margin:-2px 0 8px"><button class="link small" data-go="#/preview/${b.id}">Preview & print</button></div>
-    <div class="chips"><button class="chip" id="addch">${icon('plus', 16)} Chapter</button><button class="chip" id="addm">+ Memories you’ve written</button>${S.people.length ? '<button class="chip" id="addp">+ People as chapters</button>' : ''}${L.chapters.length ? '<button class="chip" id="arr">Arrange chapters</button>' : ''}<button class="chip" id="bhelp" aria-label="How books work">${icon('question', 18)}</button></div>
-    <p class="small muted" style="margin:12px 0 0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center"><span>${esc(bookLookLine(b))}</span><button class="link small" data-go="#/preview/${b.id}" style="min-height:32px">Change the look</button><button class="link small" id="btitle" style="min-height:32px">Title page and dedication</button></p>
+    <p class="small" style="margin:-2px 0 8px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center"><button class="link small" id="arrb" style="min-height:36px">Arrange this book</button><button class="link small" data-go="#/preview/${b.id}" style="min-height:36px">Preview & print</button></p>
     ${contentsHtml(L)}
-    ${bookIdeasCard(b)}
     ${list.length ? '<p class="small muted" style="margin:14px 0 0;display:flex;gap:8px;align-items:center"><span style="flex:1">Swipe a memory left to take it out of its chapter or this book. It stays in your journal.</span><button class="link small" id="tidyb" style="min-height:32px">Edit</button></p>' : ''}
-    ${list.length || L.chapters.length ? `<div class="${bookFontClass(b)}">${body}</div>` : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written with the buttons above.</div>`}
+    ${list.length || L.chapters.length ? `<div class="${bookFontClass(b)}">${body}</div>` : `<div class="empty">${beaver('read')}<span class="serif">An empty book.</span>Write something new, or bring in memories you’ve already written from “Arrange this book”.</div>`}
+    ${bookIdeasCard(b)}
     <div style="margin-top:28px;text-align:center"><button class="link small" id="rmbook" style="color:#8A3B2E">${b.personId && personById(b.personId) && !personById(b.personId).isChild ? `Turn into a chapter instead` : 'Remove this book'}</button></div>
   </main>${tabs('books')}`;
   hydrateThumbs();
   $app.querySelector('#edit').onclick = () => bookSheet(b);
   $app.querySelector('#rmbook').onclick = () => removeBook(b);
-  $app.querySelector('#addm').onclick = () => memoriesPickerSheet(b);
-  const ap = $app.querySelector('#addp'); ap && (ap.onclick = () => peopleChaptersSheet(b));
-  $app.querySelector('#bhelp').onclick = booksHelpSheet;
-  const arr = $app.querySelector('#arr'); arr && (arr.onclick = () => chaptersSheet(b));
-  $app.querySelector('#btitle').onclick = () => titlePageSheet(b, () => renderBook(id));
-  $app.querySelector('#addch').onclick = () => newChapterSheet(b);
+  $app.querySelector('#arrb').onclick = () => arrangeBookSheet(b, L);
   const ac2 = $app.querySelector('#addch2'); ac2 && (ac2.onclick = () => newChapterSheet(b));
   $app.querySelectorAll('[data-sendch]').forEach(x => x.onclick = () => sendChapter(b, x.dataset.sendch));
   bindBookIdeasCard($app, b);
@@ -2094,9 +2107,9 @@ async function renderPerson(id) {
     <div class="row" style="margin-top:16px;gap:14px"><span class="av serif" id="pavatar" style="flex:none;width:64px;height:64px;border-radius:32px;font-size:30px;overflow:hidden;background:${p.color || '#B5BDAC'}">${esc(p.name[0] || '?')}</span>
       <span><span class="serif" style="font-size:30px;display:block;line-height:1.1">${esc(p.name)}</span><span class="muted small">${[p.relation, bornText(p), ageText(p)].filter(Boolean).map(esc).join(' · ')}</span></span></div>
     <div class="row" style="margin:18px 0 6px"><button class="btn" data-go="#/write/new?person=${p.id}">Write about ${esc(p.name)}</button></div>
-    ${kid ? `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
-      ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
-    ${birthCard(p)}
+    ${kid ? `<details class="morefor"><summary>More for ${esc(p.name)}</summary><div class="chips" style="margin:8px 0">${birthCard(p).startsWith('<button') ? birthCard(p).replace('style="margin-bottom:8px"', '') : ''}<button class="chip" data-go="#/kids/${p.id}">Kids mode</button><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button><button class="chip" id="hand">Hand over ${esc(p.name)}’s file</button></div>${(() => { const hb = S.books.find(b => b.personId === p.id); return hb && hb.handoverCode ? `<p class="small muted" style="margin:0 0 8px">Last handed over ${fmtShort(hb.handedOverAt.slice(0, 10))}. Code to open it: <b style="letter-spacing:1px">${hb.handoverCode}</b></p>` : ''; })()}
+      ${pb && pb.handedOverAt ? `<p class="small muted">File handed over ${fmtShort(pb.handedOverAt.slice(0, 10))}.</p>` : ''}</details>` : `<div class="chips" style="margin-bottom:8px"><button class="chip" data-go="#/letter/new?to=${p.id}">Write a sealed letter</button></div>`}
+    ${kid && birthCard(p).startsWith('<button') ? '' : birthCard(p)}
     <p class="lbl">${esc(p.name)}’s file</p>
     <p class="small muted" style="margin:-4px 0 10px">Everything about ${esc(p.name)} in one place. When you add them to a book, this becomes their chapter.</p>
     ${p.isChild ? ((p.about || '').trim()
@@ -2352,8 +2365,8 @@ async function renderSettings(arg) {
     <label class="sr" for="setq">Search settings</label><input id="setq" class="search" type="search" placeholder="Search settings, like backup or passcode" autocomplete="off">
     <p class="small muted" id="setnone" hidden>Nothing matches. Try another word.</p>
     <p class="lbl" id="youlbl">You</p>
-    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label><label class="field" style="margin:12px 0 0"><span>Your place among your brothers and sisters (1 = eldest)</span><input id="myord" type="number" inputmode="numeric" min="1" max="30" value="${esc(S.myBirthOrder ? String(S.myBirthOrder) : '')}" placeholder="Puts you in order on the family tree"></label></div>
-    <div class="card" style="margin-top:10px">${langPicker('setlang')}<p class="small muted" style="margin:0">Questions, Kids mode, Speak to write and dates use it. Menus are in English for now.</p></div>
+    <div class="card"><label class="field" style="margin:0"><span>Your name</span><input id="nm" value="${esc(S.name)}"></label><label class="field" style="margin:12px 0 0"><span>Your birthday (for a nudge on the day)</span><input id="mybd" type="date" value="${esc(S.myBirthday || '')}"></label></div>
+    <div class="card" style="margin-top:10px">${langPicker('setlang')}<p class="small muted" style="margin:0">Questions, Kids mode, Speak to type and dates use it. Menus are in English for now.</p></div>
     <details class="setsec"${arg === 'export' ? ' open' : ''}><summary><span>Backup and storage<br><span class="small muted">${S.lastExport ? 'Last exported ' + fmtShort(S.lastExport.slice(0, 10)) : 'Never exported yet'} · export, restore, Recently deleted</span></span></summary>
     ${Drive.ready() ? `<p class="lbl">Google Drive backup</p>
     <div id="drivebox">${driveSettingsHtml()}</div>` : ''}
@@ -2383,6 +2396,8 @@ async function renderSettings(arg) {
     <div class="card">
       <label class="list-row"><span>Children features<br><span class="small muted">Kids mode and handing over a childhood file. They only appear once you mark someone as your child.</span></span><input type="checkbox" id="kidsOn" ${S.childrenOn ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
       <label class="list-row"><span>Teen mode<br><span class="small muted">For an older child’s own phone: a private diary with no family features</span></span><input type="checkbox" id="teenOn" ${S.teen ? 'checked' : ''} style="width:24px;height:24px;flex:none"></label>
+    
+      ${S.people.some(p => /brother|sister|sibling|\b(anh|chị|em)\b/i.test(p.relation || '') && !/in-law/i.test(p.relation || '')) ? `<label class="field" style="margin:12px 0"><span>Your place among your brothers and sisters (1 = eldest)<br><span class="small muted">Puts you in order on the family tree</span></span><input id="myord" type="number" inputmode="numeric" min="1" max="30" value="${esc(S.myBirthOrder ? String(S.myBirthOrder) : '')}"></label>` : ''}
     </div>
 </details>
     <details class="setsec"><summary><span>Look<br><span class="small muted">Book colours and dark mode</span></span></summary>
@@ -2440,7 +2455,7 @@ async function renderSettings(arg) {
   q('#kidsOn').onchange = async (e) => { S.childrenOn = e.target.checked; await DB.setMeta('childrenOn', S.childrenOn); toast('Saved'); };
   q('#setlang').onchange = (e) => setLang(e.target.value);
   q('#mybd').onchange = async (e) => { S.myBirthday = e.target.value; await DB.setMeta('myBirthday', S.myBirthday); toast('Saved'); };
-  q('#myord').onchange = async (e) => { S.myBirthOrder = parseInt(e.target.value, 10) || null; await DB.setMeta('myBirthOrder', S.myBirthOrder); toast('Saved'); };
+  q('#myord') && (q('#myord').onchange = async (e) => { S.myBirthOrder = parseInt(e.target.value, 10) || null; await DB.setMeta('myBirthOrder', S.myBirthOrder); toast('Saved'); });
   q('#pvpw').onclick = async () => { const v = await DB.getMeta('privateVault', null); if (v) changePrivatePassword(v); else go('#/private'); };
   q('#themeSeg').onclick = async (e) => { const b = e.target.closest('[data-t]'); if (!b) return; S.theme = b.dataset.t; applyTheme(S.theme); await DB.setMeta('theme', S.theme); q('#themeSeg').querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === S.theme)); };
   q('#lookSet').onclick = async (e) => { const b = e.target.closest('[data-look]'); if (!b) return; S.coverStyle = b.dataset.look; await DB.setMeta('coverStyle', S.coverStyle); q('#lookSet').querySelectorAll('[data-look]').forEach(x => x.setAttribute('aria-checked', x.dataset.look === S.coverStyle)); toast('New books will start in ' + LOOKS[S.coverStyle].name); };

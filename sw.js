@@ -1,5 +1,5 @@
 // Keeps dear; working offline. Your memories are not stored here; they live in IndexedDB.
-const CACHE = 'dear-shell-v86';
+const CACHE = 'dear-shell-v87';
 const SHELL = [
   './', 'index.html', 'lang.js', 'lang/es.js', 'lang/fr.js', 'lang/de.js', 'lang/it.js', 'lang/pt.js', 'lang/pl.js', 'lang/vi.js', 'lang/zh.js', 'lang/ja.js', 'lang/ko.js', 'lang/hi.js', 'lang/ar.js', 'styles.css', 'db.js', 'zip.js', 'gather.js', 'tree.js', 'photos.js', 'voice.js', 'private.js', 'applock.js', 'lock.js', 'bookplus.js', 'dates.js', 'alerts.js', 'doodle.js', 'scrapbook.js', 'share.js', 'drive.js', 'trash.js', 'app.js', 'manifest.webmanifest',
   'fonts/Inter-Light.woff2', 'fonts/Inter-Regular.woff2', 'fonts/Inter-Medium.woff2', 'fonts/InstrumentSerif-Italic.ttf', 'fonts/EBGaramond-Regular.woff2', 'fonts/EBGaramond-Italic.woff2', 'fonts/Tinos-Regular.woff2',
