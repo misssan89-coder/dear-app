@@ -258,8 +258,13 @@ const bookCoverKey = (b) => 'book:' + b.id;
 async function bookCoverPhoto(b) { const m = (await DB.mediaFor(bookCoverKey(b))).filter(x => x.kind === 'photo').sort((a, c) => (c.createdAt || '').localeCompare(a.createdAt || ''))[0]; return m ? await mediaUrl(m) : ''; }
 async function titlePageHTML(b, list, big) {
   const img = await bookCoverPhoto(b);
-  const span = list.length ? `${entryDateShort(list[0])} to ${entryDateShort(list[list.length - 1])}` : '';
-  return `${img ? `<img class="tcover" src="${img}" alt="">` : '<div class="wm" style="font-size:14px">dear;</div>'}<div class="serif ttitle" style="font-size:${big ? 54 : 40}px;line-height:1.1">${esc(b.name)}</div>${b.subtitle ? `<p class="tsub">${esc(b.subtitle)}</p>` : ''}${b.author ? `<p class="tby">by ${esc(b.author)}</p>` : ''}<p class="muted small">${list.length} memor${list.length === 1 ? 'y' : 'ies'}${span ? `${big ? ', ' : '<br>'}${span}` : ''}</p>${birthPanel(b.personId && personById(b.personId))}`;
+  // The dates the book covers, earliest to latest whatever the chapter order. Different years show just the years;
+  // the same year shows the two dates, or only the year when either end is an approximate date.
+  const byDate = list.filter(e => e.date).slice().sort((x, y) => x.date.localeCompare(y.date)), lo = byDate[0], hi = byDate[byDate.length - 1];
+  const yr = (e) => e.date.slice(0, 4);
+  const span = !lo ? '' : yr(lo) !== yr(hi) ? `${yr(lo)} to ${yr(hi)}` : (lo.approx && lo.approx !== 'day') || (hi.approx && hi.approx !== 'day') ? yr(lo) : lo.date === hi.date ? entryDateShort(lo) : `${entryDateShort(lo)} to ${entryDateShort(hi)}`;
+  const countTxt = b.showCount === false ? '' : `${list.length} memor${list.length === 1 ? 'y' : 'ies'}`;
+  return `${img ? `<img class="tcover" src="${img}" alt="">` : '<div class="wm" style="font-size:14px">dear;</div>'}<div class="serif ttitle" style="font-size:${big ? 54 : 40}px;line-height:1.1">${esc(b.name)}</div>${b.subtitle ? `<p class="tsub">${esc(b.subtitle)}</p>` : ''}${b.author ? `<p class="tby">by ${esc(b.author)}</p>` : ''}${countTxt || span ? `<p class="muted small">${countTxt}${countTxt && span ? (big ? ', ' : '<br>') : ''}${span}</p>` : ''}${birthPanel(b.personId && personById(b.personId))}`;
 }
 const dedicationHTML = (b) => b.dedication && b.dedication.trim() ? `<p class="ded">${esc(b.dedication.trim()).replace(/\n/g, '<br>')}</p>` : '';
 function titlePageSheet(b, after) {
@@ -267,6 +272,7 @@ function titlePageSheet(b, after) {
     <div class="row" style="gap:12px;align-items:center"><div id="tcp" class="tcoverbox"></div><span style="flex:1"><label style="display:contents"><input type="file" accept="image/*" id="tcfile" class="sr"><button type="button" class="btn ghost" onclick="this.previousElementSibling.click()" style="min-height:40px">Choose a cover photo</button></label><button class="link small" id="tcrm" hidden style="display:block;margin-top:6px;color:#8A3B2E">Remove photo</button></span></div>
     <label class="field" style="margin-top:14px"><span>Subtitle (optional)</span><input id="tsub" value="${esc(b.subtitle || '')}" placeholder="e.g. A life in small moments"></label>
     <label class="field"><span>Author</span><input id="tby" value="${esc(b.author ?? '')}" placeholder="${esc(S.name || 'Your name')}"></label>
+    <label class="list-row" style="border:0;padding:4px 0 10px"><span>Show how many memories are in the book<br><span class="small muted">Under the title, before the dates</span></span><input type="checkbox" id="tcount" ${b.showCount === false ? '' : 'checked'} style="width:24px;height:24px;flex:none"></label>
     <label class="field"><span>Dedication (optional, its own page)</span><textarea id="tded" rows="3" placeholder="e.g. For Mia and Leo, so you know where you came from.">${esc(b.dedication || '')}</textarea></label>
     <div class="row" style="margin-top:12px"><button class="btn ghost" data-x>Cancel</button><button class="btn" data-ok>Save</button></div>`, async (el, close) => {
     const box = el.querySelector('#tcp'), rm = el.querySelector('#tcrm');
@@ -275,7 +281,7 @@ function titlePageSheet(b, after) {
     el.querySelector('#tcfile').onchange = async (ev) => { const f0 = ev.target.files[0]; ev.target.value = ''; if (!f0) return; const f = await shrinkPhoto(f0); for (const m of await DB.mediaFor(bookCoverKey(b))) await DB.del('media', m.id); await DB.put('media', { id: uid(), entryId: bookCoverKey(b), kind: 'photo', blob: f, mime: f.type, name: f.name, createdAt: new Date().toISOString() }); await draw(); };
     rm.onclick = async () => { for (const m of await DB.mediaFor(bookCoverKey(b))) await DB.del('media', m.id); await draw(); };
     el.querySelector('[data-x]').onclick = () => { close(); after && after(); };
-    el.querySelector('[data-ok]').onclick = async () => { b.subtitle = el.querySelector('#tsub').value.trim(); b.author = el.querySelector('#tby').value.trim(); b.dedication = el.querySelector('#tded').value.trim(); await DB.put('books', b); close(); after && after(); };
+    el.querySelector('[data-ok]').onclick = async () => { b.subtitle = el.querySelector('#tsub').value.trim(); b.author = el.querySelector('#tby').value.trim(); b.dedication = el.querySelector('#tded').value.trim(); b.showCount = el.querySelector('#tcount').checked; await DB.put('books', b); close(); after && after(); };
   });
 }
 // Book styles: one tap sets the headings, the paper and the dates together. Each can still be changed on its own.

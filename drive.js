@@ -42,7 +42,9 @@ const Drive = {
     });
   },
   async api(url, opts = {}) {
-    const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + this.token, ...(opts.headers || {}) } });
+    let r;
+    try { r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + this.token, ...(opts.headers || {}) } }); }
+    catch (_) { throw new Error('Couldn’t reach Google Drive. Check your connection and try again. Your memories are safe on this phone.'); }
     if (r.status === 401) { this.token = null; throw new Error('Google sign-in has run out. Tap Back up now.'); }
     if (!r.ok) throw new Error('Google Drive said no (' + r.status + ').');
     return r;
@@ -63,8 +65,10 @@ const Drive = {
       method: old ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/zip' }, body: JSON.stringify(meta),
     });
     const loc = start.headers.get('Location'); if (!loc) throw new Error('Google Drive didn’t accept the upload.');
-    const put = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: blob });
-    if (!put.ok) throw new Error('The upload to Google Drive didn’t finish (' + put.status + ').');
+    let put;
+    try { put = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: blob }); }
+    catch (_) { throw new Error('The connection dropped before the copy finished. Your last good copy in Google Drive is untouched. Try again when you have signal.'); }
+    if (!put.ok) throw new Error('The copy to Google Drive didn’t finish (' + put.status + '). Your last good copy there is untouched. Try again in a minute.');
   },
   async latest() {
     const files = (await this.list()).sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
@@ -80,7 +84,12 @@ const Drive = {
     try {
       const { blob } = await buildExport();
       const locked = await lockZip(blob, code, 'dear; automatic backup.\n\nThis file is locked. To open it, install dear; and choose\nSettings → Google Drive backup → Restore, then type your backup code.\n');
-      await this.upload(locked);
+      try { await this.upload(locked); }
+      catch (err) {
+        // Google's sign-in ran out mid-way: on a tap, ask Google again once and retry.
+        if (!fromTap || this.token) throw err;
+        await this.signIn(''); await this.upload(locked);
+      }
       const now = new Date().toISOString(); await DB.setMeta('driveLast', now); S.driveLast = now; this.needsTap = false; S.driveDirty = false;
       return true;
     } finally { this.busy = false; }
@@ -141,8 +150,10 @@ function bindDriveSettings(root, rerender) {
       }
       await DB.setMeta('driveCode', code); await DB.setMeta('driveOn', true); S.driveOn = true;
       toast('Backing up…');
-      await Drive.backupNow(true); toast('Copied to your Google Drive');
+      let failed = null;
+      try { await Drive.backupNow(true); } catch (err) { failed = err; }
       rerender(); showCode(code, true);
+      toast(failed ? failed.message + ' Backup is on, and dear; will try again after you next write.' : 'Copied to your Google Drive');
     } catch (err) { toast(err.message); }
   });
   q('#drvres') && (q('#drvres').onclick = () => restoreFromDrive());

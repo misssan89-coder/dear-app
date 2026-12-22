@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.8.4';
+const VERSION = '0.8.5';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -326,6 +326,7 @@ async function load() {
   }
   S.name = await DB.getMeta('name', '');
   S.lastExport = await DB.getMeta('lastExport', null); S.exportSnooze = await DB.getMeta('exportSnooze', null); S.keepOriginals = await DB.getMeta('keepOriginals', false);
+  S.speechOk = await DB.getMeta('speechOk', false);
   S.driveOn = await DB.getMeta('driveOn', false); S.driveLast = await DB.getMeta('driveLast', null);
   S.onboarded = await DB.getMeta('onboarded', false);
   S.goals = await DB.getMeta('goals', []);
@@ -523,7 +524,7 @@ function renderWelcome(step) {
       <div class="wm" style="font-size:52px;margin-left:-3px">dea<span class="it" style="letter-spacing:0">r</span>;</div>
       <div class="serif" style="font-size:24px;margin-top:8px">For everything you hold dear.</div>
       <label class="field" style="margin-top:40px"><span>What should we call you?</span><input id="nm" autocomplete="given-name" value="${esc(S.name)}" placeholder="Your first name"></label>
-      <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone only (iPhone or Android), not online. Use Settings → Export everything now and then to keep a copy.</div>
+      <div class="note" style="margin-top:8px"><b>This is a trial.</b> Everything you write is saved on this phone (iPhone or Android), not online. ${Drive.ready() ? 'In Settings you can turn on a locked backup to your own Google Drive, or ' : 'Use '}${Drive.ready() ? 'use ' : ''}Settings → Export everything now and then to keep a copy.</div>
       <p class="small muted" style="margin:10px 0 0">Now and then dear; shows a gentle nudge on Home, like a birthday coming up. You can turn nudges off in Settings.</p>
     </div>
     <button class="btn block" id="next" style="margin-top:24px">Start writing</button>
@@ -1503,6 +1504,15 @@ async function renderWriter(arg) {
     sp.addEventListener('pointerdown', (ev) => ev.preventDefault());
     sp.onclick = () => {
       if (rec) { stop(); return; }
+      // Say plainly where the words go before the first use.
+      if (!S.speechOk) {
+        sheet(`<h2>${H('Before you speak')}</h2><p class="muted">Speak to type uses your phone’s own speech service to turn what you say into words. On iPhone that is usually Apple’s, and on Android Google’s, so what you say may be sent to them for this. dear; never receives or keeps the sound.</p><p class="muted">If you’d rather nothing leaves the phone, type instead, or record a Voice note: voice notes stay on this phone.</p>
+          <div class="row" style="margin-top:14px"><button class="btn ghost" data-x>Not now</button><button class="btn" data-ok>Use Speak to type</button></div>`, (el, close) => {
+          el.querySelector('[data-x]').onclick = close;
+          el.querySelector('[data-ok]').onclick = () => { S.speechOk = true; DB.setMeta('speechOk', true); close(); sp.onclick(); };
+        });
+        return;
+      }
       const a = document.activeElement;
       const t = a && a.matches && a.matches('#flow .body-in') ? a : (writer.lastSel && writer.lastSel.t && document.contains(writer.lastSel.t) ? writer.lastSel.t : [...flow.querySelectorAll('.body-in')].pop());
       if (!t) return;
@@ -2311,18 +2321,18 @@ function keptSheet() {
     <p class="small muted" style="margin:0 0 12px">We'd rather tell you plainly than promise too much. This is how dear; works today.</p>
     <p class="lbl" style="margin-top:4px">Working now</p>
     <ul style="padding-left:18px;margin:0">
-      ${li('Everything stays on this phone, inside dear;. We have no server, so nothing is sent to us or anyone else.')}
+      ${S.driveOn ? li('Your memories live on this phone, and a copy goes to your own Google Drive while the app is open. It’s locked with your backup code before it leaves the phone, so Google can’t read it. dear; has no server of its own, so nothing is sent to us.') : li('Everything stays on this phone, inside dear;. We have no server, so nothing is sent to us or anyone else.')}
       ${li('Your Private journal has its own password and is locked (encrypted) on the phone. Without the password it can’t be read.')}
       ${li('Files you send or hand over are locked with a code. Only someone with the code can open them.')}
       ${li('Deleted memories, photos and people wait in Recently deleted for 30 days.')}
       ${li('Export makes a full copy you can keep anywhere, and Restore brings it back.')}
-      ${S.driveOn ? li('A locked copy goes to your own Google Drive while the app is open.') : ''}
+      ${li('Speak to type is the one exception: your phone’s speech service (Apple on iPhone, Google on Android) may receive what you say to turn it into words. Voice notes are never sent.')}
     </ul>
     <p class="lbl">Not yet</p>
     <ul style="padding-left:18px;margin:0">
       ${li('The passcode in Settings stops people opening dear;, but it doesn’t scramble what’s stored on the phone. Only the Private journal is scrambled.')}
       ${li('Photos and voice notes aren’t locked, and can’t go in the Private journal yet.')}
-      ${S.driveOn ? '' : li('There’s no automatic copy in the cloud yet. If the phone is lost, or it clears website data, only an export brings your memories back.')}
+      ${S.driveOn ? li('Google asks you to sign in again about every hour, so a copy is only made while you’re signed in. dear; shows a one-tap card on Home when it needs you.') : (Drive.ready() ? li('Google Drive backup is off, so there’s no copy in the cloud. If the phone is lost, or it clears website data, only an export brings your memories back. You can turn it on in Settings → Backup and storage.') : li('There’s no automatic copy in the cloud yet. If the phone is lost, or it clears website data, only an export brings your memories back.'))}
       ${li('Face ID, iCloud and passing your books on to family later come with the App Store version.')}
     </ul>
     <p class="small muted" style="margin:12px 0 0">Last exported: ${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'never'}. Exporting every month or so is the safest habit for now.</p>
@@ -2380,7 +2390,7 @@ async function renderSettings(arg) {
       <div class="list-row"><span>Protected from clean-up</span><span class="muted">${persisted ? 'Yes' : (isStandalone() ? 'Asked' : 'Open from Home Screen')}</span></div>
       <div class="list-row"><span>Last exported</span><span class="muted">${S.lastExport ? fmtShort(S.lastExport.slice(0, 10)) : 'Never'}</span></div>
     </div>
-    <div class="note" style="margin-top:10px">${S.driveOn ? '<b>Saved on this phone, with a locked copy in your Google Drive.</b> Exporting now and then still gives you a copy you can open on any computer.</div>' : `<b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so export a copy now and then and keep it in iCloud Drive or Google Drive.</div>`}
+    <div class="note" style="margin-top:10px">${S.driveOn ? '<b>Saved on this phone, with a locked copy in your Google Drive.</b> Exporting now and then still gives you a copy you can open on any computer.</div>' : `<b>Saved on this phone only.</b> Nothing is sent anywhere. That also means if you lose this phone or delete the app, your memories go with it, so ${Drive.ready() ? 'turn on Google Drive backup above, or ' : ''}export a copy now and then and keep it in iCloud Drive or Google Drive.</div>`}
     <button class="link small" id="kept" style="margin-top:10px">How your memories are kept, honestly</button>
     <button class="btn block" style="margin-top:14px" id="export">Export everything</button>
     <p class="small muted" style="margin:6px 0 0">One .zip file: every memory as plain text, the original photos and recordings, and a file dear; can restore from. It opens on any computer.</p>
