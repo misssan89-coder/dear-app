@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.8.6';
+const VERSION = '0.8.7';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -264,6 +264,10 @@ const isAndroid = () => /Android/i.test(navigator.userAgent);
 const recStart = (rec) => /mp4/.test(rec.mimeType || '') ? rec.start() : rec.start(1000);
 const pickAudioType = () => ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
 const isIOSSafari = () => isIOS() && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
+// How to put dear; on an iPhone's Home Screen. On newer iPhones Safari's Share button is inside the ··· menu.
+const iosInstallSteps = () => isIOSSafari()
+  ? ['Tap Safari’s Share button. On newer iPhones, tap the three dots (···) next to the address bar to find it.', 'Scroll down and tap “Add to Home Screen”, then “Add”.', 'Close Safari and open dear; from its new icon.']
+  : ['Copy this page’s link and open it in <b>Safari</b>.', 'Tap Safari’s Share button. On newer iPhones, tap the three dots (···) next to the address bar to find it.', 'Tap “Add to Home Screen”, then “Add”, and open dear; from its new icon.'];
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 async function mediaUrl(m) {
@@ -457,6 +461,21 @@ function renderWelcome(step) {
     $app.querySelector('#langgo').onclick = async () => { await setLang(pick); renderWelcome(); };
     return;
   }
+  // On an iPhone the Home Screen app keeps its own storage: nothing written in Safari appears there.
+  // So a new person is asked to add the icon before they set anything up. They can still carry on in the browser.
+  let stayed = false; try { stayed = !!sessionStorage.getItem('dear-stay-browser'); } catch (_) {}
+  if (!step && !S.onboarded && isIOS() && !isStandalone() && !renderWelcome.stay && !stayed) {
+    $app.innerHTML = `<main class="screen full" style="display:flex;flex-direction:column;min-height:100dvh">
+      <div class="wm" style="font-size:22px;margin-top:8px">dear;</div>
+      <h1 style="margin:22px 0 8px">${H('First, add dear; to your Home Screen')}</h1>
+      <p class="muted" style="margin:0 0 18px">Your memories live inside the icon. Anything written here in the browser won’t appear there, so it’s best to start from the icon.</p>
+      <ol class="installsteps">${iosInstallSteps().map(t => `<li>${t}</li>`).join('')}</ol>
+      <div style="flex:1"></div>
+      <div style="text-align:center;margin-top:24px"><button class="link" id="staybrowser">Carry on in the browser instead</button></div>
+    </main>`;
+    $app.querySelector('#staybrowser').onclick = () => { renderWelcome.stay = true; try { sessionStorage.setItem('dear-stay-browser', '1'); } catch (_) {} renderWelcome(); };
+    return;
+  }
   if (!step) {
     $app.innerHTML = `<main class="screen full welcome0" style="display:flex;flex-direction:column;min-height:100dvh">
       <div class="wlang"><label class="sr" for="wlang">Language</label><select id="wlang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
@@ -597,7 +616,7 @@ function renderHome() {
     ${onThisDay.length ? `<button class="quiet" data-go="#/write/${onThisDay[0].id}"><span class="small muted">On this day, ${onThisDay[0].date.slice(0, 4)}</span><span class="serif">${esc(onThisDay[0].title || unfmt(onThisDay[0].body || '').trim().split('\n')[0].slice(0, 80) || 'A memory')}</span></button>`
       : `<button class="quiet" data-go="#/write/new?prompt=${encodeURIComponent(prompt)}"><span class="small muted">Today’s question</span><span class="serif">${esc(prompt)}</span></button>`}
     ${homeExtra(bdays)}
-    ${needsInstall ? `<div class="note" id="installnote" style="margin-top:14px"><b>Add dear; to your Home Screen</b> so the browser can’t clear your memories. They are kept only on this phone, so save a copy now and then. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? (isIOSSafari() ? 'Tap the Share button at the bottom of Safari, scroll down, then tap “Add to Home Screen”.' : 'Open this page in <b>Safari</b> first (copy the link and paste it into Safari). Then tap Share → “Add to Home Screen”. Other browsers inside apps can’t install it.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} Then open it from there. Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
+    ${needsInstall ? `<div class="note" id="installnote" style="margin-top:14px"><b>Add dear; to your Home Screen</b> so the browser can’t clear your memories. They are kept only on this phone, so save a copy now and then. <button class="link small" id="installhow" style="font-size:14px;min-height:32px">How?</button><span id="installsteps" hidden><br>${isIOS() ? iosInstallSteps().join(' ') + (S.entries.length ? ' <b>What you’ve already written here won’t move by itself.</b> First go to Settings → Export everything, then open the icon and choose “I have a dear; backup”.' : ' Anything written here in the browser won’t appear there.') : isAndroid() ? 'In Chrome, tap the ⋮ menu, then “Add to Home screen” or “Install app”.' : 'Use your browser menu, then “Install” or “Add to Home Screen”.'} ${isIOS() ? '' : 'Then open it from there. '}Memories written in a browser tab can be cleared by the browser.</span><button class="btn block" id="installbtn" style="margin-top:10px" ${installEvt ? '' : 'hidden'}>Install dear;</button></div>` : ''}
     <p class="lbl" style="display:flex;align-items:center">Lately${lately.length ? ' <span style="text-transform:none;letter-spacing:0;margin-left:4px">· swipe left to hide</span><button class="link small" id="tidyl" style="margin-left:auto;text-transform:none;letter-spacing:0;min-height:32px">Edit</button>' : ''}</p>
     <div id="lately">${lately.length ? lately.map(e => `<div class="lrow" data-row="${e.id}"><span class="lunder" aria-hidden="true">Hide</span>${entryCard(e)}<button class="tidybtn" data-hide="${e.id}" aria-label="Hide from Lately">Hide</button></div>`).join('') : `<div class="empty">${beaver('rest')}<span class="serif">${nHidden ? 'All tidied away.' : 'Nothing here yet.'}</span>${nHidden ? 'Your memories are all still in Journal.' : 'Your first memory will show up here.'}</div>`}</div>
     ${nHidden ? `<button class="link small" id="unhide" style="font-size:13px;min-height:36px">Show ${nHidden} hidden in Lately</button>` : ''}
