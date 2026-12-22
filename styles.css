@@ -723,3 +723,10 @@ input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
 .tools .fmtpair button+button{border-left:1px solid var(--linen)}
 .pv-sep{text-align:center;margin:22px 0 18px;letter-spacing:.6em;opacity:.5}
 #tfind{flex:1 1 100%}
+/* First screen: choose a language */
+.langlist{border:1px solid var(--linen);border-radius:16px;background:var(--white);overflow:auto;max-height:52dvh}
+.langrow{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:50px;padding:0 18px;border:0;border-bottom:1px solid var(--linen);background:none;font-size:17px;text-align:left;color:var(--ink)}
+.langrow:last-child{border-bottom:0}
+.langrow .tick{opacity:0;font-size:16px}
+.langrow[aria-checked=true]{font-weight:500}
+.langrow[aria-checked=true] .tick{opacity:1}

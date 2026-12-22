@@ -2,7 +2,7 @@
 'use strict';
 
 const $app = document.getElementById('app');
-const VERSION = '0.8.5';
+const VERSION = '0.8.6';
 const COVER_COLOURS = ['#E3DBCE', '#B5BDAC', '#A8B6C2', '#A99B8F', '#C0C4C7', '#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
 const LIGHT_COVERS = 6; // new books cycle through the first six (the original colours)
 const DARK_COVERS = ['#30312D', '#2F3E52', '#3E5443', '#8A4B3A', '#5A4E6B'];
@@ -441,6 +441,22 @@ const beaver = (pose, size = 72) => `<img class="beaver" src="img/beaver-${pose}
 
 function renderWelcome(step) {
   // First: what your memories become (a page from a finished book), before anything is asked.
+  // Very first screen for someone new: their language, with the phone's own already ticked.
+  if (!step && !S.onboarded && !langChosen()) {
+    let pick = LANG;
+    $app.innerHTML = `<main class="screen full langfirst" style="display:flex;flex-direction:column;min-height:100dvh">
+      <div class="wm" style="font-size:22px;margin-top:8px">dear;</div>
+      <h1 style="margin:22px 0 4px">${H('Choose your language')}</h1>
+      <p class="small muted" style="margin:0 0 14px">Elige tu idioma · Choisissez votre langue · Chọn ngôn ngữ · 选择语言 · 言語を選択</p>
+      <div class="langlist" role="radiogroup" aria-label="Language">${LANGS.map(([c, n]) => `<button class="langrow" role="radio" aria-checked="${c === LANG}" data-l="${c}" lang="${c}"><span>${n}</span><span class="tick" aria-hidden="true">✓</span></button>`).join('')}</div>
+      <p class="small muted" style="margin:12px 0 0">Questions, Kids mode, nudges, Speak to type and dates follow your language. Menus are in English for now. You can change it later in Settings.</p>
+      <button class="btn block" id="langgo" style="margin-top:18px">Continue</button>
+    </main>`;
+    const list = $app.querySelector('.langlist');
+    list.onclick = (e) => { const b = e.target.closest('[data-l]'); if (!b) return; pick = b.dataset.l; list.querySelectorAll('[data-l]').forEach(x => x.setAttribute('aria-checked', x.dataset.l === pick)); };
+    $app.querySelector('#langgo').onclick = async () => { await setLang(pick); renderWelcome(); };
+    return;
+  }
   if (!step) {
     $app.innerHTML = `<main class="screen full welcome0" style="display:flex;flex-direction:column;min-height:100dvh">
       <div class="wlang"><label class="sr" for="wlang">Language</label><select id="wlang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === LANG ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
