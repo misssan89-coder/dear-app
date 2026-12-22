@@ -727,6 +727,9 @@ input,textarea,select{scroll-margin-bottom:120px;scroll-margin-top:80px}
 .langlist{border:1px solid var(--linen);border-radius:16px;background:var(--white);overflow:auto;max-height:52dvh}
 .langrow{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:50px;padding:0 18px;border:0;border-bottom:1px solid var(--linen);background:none;font-size:17px;text-align:left;color:var(--ink)}
 .langrow:last-child{border-bottom:0}
+.installsteps{margin:0;padding:18px 18px 18px 40px;border:1px solid var(--linen);border-radius:16px;background:var(--white)}
+.installsteps li{padding:0 0 0 6px;line-height:1.45}
+.installsteps li+li{margin-top:14px}
 .langrow .tick{opacity:0;font-size:16px}
 .langrow[aria-checked=true]{font-weight:500}
 .langrow[aria-checked=true] .tick{opacity:1}
